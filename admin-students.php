@@ -75,8 +75,8 @@ if (!in_array($status, ['all','active','inactive'], true)) $status = 'all';
 | GLOBAL SUMMARY CARDS
 |--------------------------------------------------------------------------
 */
-$total_students   = 0;
-$active_students  = 0;
+$total_students    = 0;
+$active_students   = 0;
 $inactive_students = 0;
 if (table_exists($conn, 'students')) {
     $has_status = col_exists($conn, 'students', 'status');
@@ -93,7 +93,7 @@ if (table_exists($conn, 'students')) {
     }
 }
 
-$total_teachers = table_exists($conn, 'teachers') ? 0 : 0;
+$total_teachers = 0;
 if (table_exists($conn, 'teachers')) {
     $r = @mysqli_query($conn, "SELECT COUNT(*) AS total FROM teachers");
     if ($r) $total_teachers = (int)mysqli_fetch_assoc($r)['total'];
@@ -171,10 +171,13 @@ if (table_exists($conn, 'schools')) {
         $params[] = "%{$q}%";
         $types   .= "s";
     }
-    if ($status !== 'all' && $has_school_status) {
-        $where[]  = "s.`status` = ?";
-        $params[] = $status;
-        $types   .= "s";
+    if ($has_school_status) {
+        if ($status === 'active') {
+            $where[] = "s.`status` = 'active'";
+        } elseif ($status === 'inactive') {
+            /* matches 'deactivated', 'inactive' or anything that is not active */
+            $where[] = "(s.`status` IS NULL OR s.`status` <> 'active')";
+        }
     }
     if (!empty($where)) $sel .= " WHERE " . implode(" AND ", $where);
     $sel .= " ORDER BY s.`{$school_name_col}` ASC";
@@ -196,19 +199,51 @@ if (table_exists($conn, 'schools')) {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Students by School | Educ Bridge Admin</title>
 <link rel="icon" type="image/png" href="logo.png">
+
+<!-- Apply saved theme BEFORE page paints (prevents flash) -->
+<script>
+    (function () {
+        try {
+            var t = localStorage.getItem('educbridge-theme') || 'light';
+            document.documentElement.setAttribute('data-theme', t);
+        } catch (e) {}
+    })();
+</script>
+
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <style>
+    /* ============ LIGHT THEME ============ */
     :root{
         --primary:#2563eb;--primary-dark:#1d4ed8;--primary-light:#dbeafe;
         --success:#10b981;--success-light:rgba(16,185,129,.1);
         --warning:#f59e0b;--warning-light:rgba(245,158,11,.12);
         --danger:#ef4444;--danger-light:rgba(239,68,68,.1);
         --info:#0ea5e9;
-        --sidebar-bg:#0f172a;--sidebar-hover:rgba(255,255,255,.06);--sidebar-active:rgba(37,99,235,.22);
-        --sidebar-text:#cbd5e1;--sidebar-text-active:#fff;--sidebar-border:rgba(255,255,255,.08);
+
+        /* Sidebar (light) */
+        --sidebar-bg:#ffffff;
+        --sidebar-hover:#f1f5f9;
+        --sidebar-active:#dbeafe;
+        --sidebar-text:#475569;
+        --sidebar-text-hover:#0f172a;
+        --sidebar-text-active:#1d4ed8;
+        --sidebar-border:#e2e8f0;
+        --sidebar-title:#94a3b8;
+        --sidebar-brand:#0f172a;
+        --sidebar-brand-accent:#2563eb;
+        --sidebar-muted:#64748b;
+        --sidebar-icon-hover:#2563eb;
+        --sidebar-icon-active:#2563eb;
+        --sidebar-accent-bar:#2563eb;
+        --sidebar-logo-border:#e2e8f0;
+        --sidebar-profile-bg:#f8fafc;
+        --sidebar-logout-bg:rgba(239,68,68,.1);
+        --sidebar-logout-fg:#ef4444;
+        --shadow-sidebar:0 0 30px rgba(0,0,0,.05);
+
         --bg-body:#f8fafc;--bg-card:#fff;--bg-alt:#f1f5f9;
         --text-primary:#0f172a;--text-secondary:#475569;--text-muted:#64748b;
         --border-color:#e2e8f0;
@@ -216,50 +251,75 @@ if (table_exists($conn, 'schools')) {
         --shadow-lg:0 20px 45px rgba(0,0,0,.08);
         --transition:all .3s cubic-bezier(.4,0,.2,1);
     }
+
+    /* ============ DARK THEME ============ */
     [data-theme="dark"]{
         --primary:#3b82f6;--primary-dark:#2563eb;--primary-light:#1e3a5f;
         --success:#34d399;--success-light:rgba(16,185,129,.15);
         --warning:#fbbf24;--warning-light:rgba(245,158,11,.18);
         --danger:#f87171;--danger-light:rgba(239,68,68,.15);
         --info:#38bdf8;
-        --sidebar-bg:#020617;--sidebar-hover:rgba(255,255,255,.05);--sidebar-active:rgba(59,130,246,.2);
-        --sidebar-text:#94a3b8;--sidebar-text-active:#fff;--sidebar-border:rgba(255,255,255,.06);
+
+        /* Sidebar (dark) */
+        --sidebar-bg:#020617;
+        --sidebar-hover:rgba(255,255,255,.05);
+        --sidebar-active:rgba(59,130,246,.2);
+        --sidebar-text:#94a3b8;
+        --sidebar-text-hover:#ffffff;
+        --sidebar-text-active:#ffffff;
+        --sidebar-border:rgba(255,255,255,.06);
+        --sidebar-title:#64748b;
+        --sidebar-brand:#ffffff;
+        --sidebar-brand-accent:#60a5fa;
+        --sidebar-muted:#94a3b8;
+        --sidebar-icon-hover:#60a5fa;
+        --sidebar-icon-active:#60a5fa;
+        --sidebar-accent-bar:#3b82f6;
+        --sidebar-logo-border:rgba(255,255,255,.15);
+        --sidebar-profile-bg:rgba(255,255,255,.02);
+        --sidebar-logout-bg:rgba(239,68,68,.12);
+        --sidebar-logout-fg:#f87171;
+        --shadow-sidebar:0 0 30px rgba(0,0,0,.4);
+
         --bg-body:#0b1120;--bg-card:#1e293b;--bg-alt:#1a2332;
         --text-primary:#f1f5f9;--text-secondary:#cbd5e1;--text-muted:#94a3b8;
         --border-color:#334155;
         --shadow-sm:0 1px 3px rgba(0,0,0,.3);--shadow-md:0 4px 12px rgba(0,0,0,.4);
         --shadow-lg:0 20px 45px rgba(0,0,0,.5);
     }
+
     *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
     html,body{min-height:100vh}
     body{font-family:'Inter',sans-serif;background:var(--bg-body);color:var(--text-primary);transition:background .4s ease,color .4s ease;overflow-x:hidden}
     .layout{display:flex;min-height:100vh}
 
-    .sidebar{width:260px;background:var(--sidebar-bg);color:var(--sidebar-text);display:flex;flex-direction:column;position:fixed;top:0;left:0;height:100vh;z-index:100;border-right:1px solid var(--sidebar-border);transition:transform .3s ease}
+    /* SIDEBAR */
+    .sidebar{width:260px;background:var(--sidebar-bg);color:var(--sidebar-text);display:flex;flex-direction:column;position:fixed;top:0;left:0;height:100vh;z-index:100;border-right:1px solid var(--sidebar-border);box-shadow:var(--shadow-sidebar);transition:transform .3s ease,background .4s ease,border-color .4s ease,color .4s ease}
     .sidebar-header{padding:22px 22px 18px;border-bottom:1px solid var(--sidebar-border);display:flex;align-items:center;gap:12px}
-    .sidebar-header img{width:42px;height:42px;object-fit:contain;border-radius:50%;border:2px solid rgba(255,255,255,.15);padding:2px;background:#fff}
-    .sidebar-brand{font-family:'Poppins',sans-serif;font-size:18px;font-weight:700;color:#fff;line-height:1.2}
-    .sidebar-brand span{color:#60a5fa}
-    .sidebar-brand small{display:block;font-size:11px;font-weight:500;color:var(--sidebar-text);letter-spacing:.4px;margin-top:2px;text-transform:uppercase}
+    .sidebar-header img{width:42px;height:42px;object-fit:contain;border-radius:50%;border:2px solid var(--sidebar-logo-border);padding:2px;background:#fff}
+    .sidebar-brand{font-family:'Poppins',sans-serif;font-size:18px;font-weight:700;color:var(--sidebar-brand);line-height:1.2}
+    .sidebar-brand span{color:var(--sidebar-brand-accent)}
+    .sidebar-brand small{display:block;font-size:11px;font-weight:500;color:var(--sidebar-muted);letter-spacing:.4px;margin-top:2px;text-transform:uppercase}
     .sidebar-nav{flex:1;padding:18px 12px;overflow-y:auto}
-    .nav-section-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--sidebar-text);opacity:.6;padding:12px 14px 8px}
+    .nav-section-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--sidebar-title);padding:12px 14px 8px}
     .nav-item{display:flex;align-items:center;gap:12px;padding:11px 14px;color:var(--sidebar-text);text-decoration:none;font-size:14px;font-weight:500;border-radius:10px;margin-bottom:4px;transition:var(--transition);position:relative}
     .nav-item i.nav-icon{width:20px;text-align:center;font-size:15px}
-    .nav-item:hover{background:var(--sidebar-hover);color:#fff}
-    .nav-item:hover i.nav-icon{color:#60a5fa}
-    .nav-item.active{background:var(--sidebar-active);color:#fff}
-    .nav-item.active i.nav-icon{color:#60a5fa}
-    .nav-item.active::before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:3px;background:#3b82f6;border-radius:0 4px 4px 0}
-    .sidebar-profile{border-top:1px solid var(--sidebar-border);padding:16px 18px;display:flex;align-items:center;gap:12px;background:rgba(255,255,255,.02)}
+    .nav-item:hover{background:var(--sidebar-hover);color:var(--sidebar-text-hover)}
+    .nav-item:hover i.nav-icon{color:var(--sidebar-icon-hover)}
+    .nav-item.active{background:var(--sidebar-active);color:var(--sidebar-text-active)}
+    .nav-item.active i.nav-icon{color:var(--sidebar-icon-active)}
+    .nav-item.active::before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:3px;background:var(--sidebar-accent-bar);border-radius:0 4px 4px 0}
+    .sidebar-profile{border-top:1px solid var(--sidebar-border);padding:16px 18px;display:flex;align-items:center;gap:12px;background:var(--sidebar-profile-bg);transition:background .4s ease,border-color .4s ease}
     .sidebar-avatar{width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#3b82f6,#8b5cf6);color:#fff;display:flex;align-items:center;justify-content:center;font-family:'Poppins',sans-serif;font-size:15px;font-weight:700;flex-shrink:0;box-shadow:0 4px 12px rgba(59,130,246,.35)}
     .sidebar-profile-info{flex:1;min-width:0}
-    .sidebar-profile-info .p-name{font-size:13.5px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .sidebar-profile-info .p-role{font-size:11.5px;color:var(--sidebar-text);opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .sidebar-logout{width:34px;height:34px;border-radius:8px;background:rgba(239,68,68,.12);color:#f87171;display:flex;align-items:center;justify-content:center;text-decoration:none;font-size:13px;flex-shrink:0;transition:var(--transition)}
+    .sidebar-profile-info .p-name{font-size:13.5px;font-weight:600;color:var(--sidebar-brand);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .sidebar-profile-info .p-role{font-size:11.5px;color:var(--sidebar-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .sidebar-logout{width:34px;height:34px;border-radius:8px;background:var(--sidebar-logout-bg);color:var(--sidebar-logout-fg);display:flex;align-items:center;justify-content:center;text-decoration:none;font-size:13px;flex-shrink:0;transition:var(--transition)}
     .sidebar-logout:hover{background:#ef4444;color:#fff}
 
+    /* MAIN */
     .main{flex:1;margin-left:260px;min-height:100vh;display:flex;flex-direction:column;transition:margin-left .3s ease}
-    .topbar{background:var(--bg-card);border-bottom:1px solid var(--border-color);padding:14px 28px;display:flex;align-items:center;justify-content:space-between;gap:16px;position:sticky;top:0;z-index:50}
+    .topbar{background:var(--bg-card);border-bottom:1px solid var(--border-color);padding:14px 28px;display:flex;align-items:center;justify-content:space-between;gap:16px;position:sticky;top:0;z-index:50;transition:background .4s ease,border-color .4s ease}
     .topbar-left{display:flex;align-items:center;gap:14px}
     .hamburger{display:none;width:40px;height:40px;border-radius:10px;border:1.5px solid var(--border-color);background:var(--bg-body);color:var(--text-secondary);align-items:center;justify-content:center;cursor:pointer;font-size:15px}
     .hamburger:hover{border-color:var(--primary);color:var(--primary)}
@@ -298,14 +358,15 @@ if (table_exists($conn, 'schools')) {
     .kpi-info .sub{font-size:11.5px;color:var(--text-muted);margin-top:2px}
 
     /* Filters */
-    .filters{background:var(--bg-card);border:1px solid var(--border-color);border-radius:14px;padding:16px 18px;margin-bottom:20px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+    .filters{background:var(--bg-card);border:1px solid var(--border-color);border-radius:14px;padding:16px 18px;margin-bottom:20px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;transition:background .4s ease,border-color .4s ease}
     .filter-group{position:relative;display:flex;align-items:center;flex:1 1 220px;min-width:180px}
     .filter-group i{position:absolute;left:13px;color:var(--text-muted);font-size:13px;pointer-events:none}
     .filter-group input,.filter-group select{width:100%;padding:11px 14px 11px 36px;border:1.5px solid var(--border-color);border-radius:10px;background:var(--bg-alt);color:var(--text-primary);font-family:inherit;font-size:13.5px;outline:none;transition:var(--transition)}
     .filter-group input:focus,.filter-group select:focus{border-color:var(--primary);background:var(--bg-card);box-shadow:0 0 0 3px rgba(37,99,235,.1)}
-    .filter-btn{display:inline-flex;align-items:center;gap:8px;padding:11px 20px;border-radius:10px;font-size:13.5px;font-weight:600;cursor:pointer;border:none;background:var(--primary);color:#fff;font-family:inherit}
+    .filter-btn{display:inline-flex;align-items:center;gap:8px;padding:11px 20px;border-radius:10px;font-size:13.5px;font-weight:600;cursor:pointer;border:none;background:var(--primary);color:#fff;font-family:inherit;transition:var(--transition)}
     .filter-btn:hover{background:var(--primary-dark)}
-    .filter-reset{display:inline-flex;align-items:center;gap:8px;padding:11px 20px;border-radius:10px;font-size:13.5px;font-weight:600;border:1.5px solid var(--border-color);background:var(--bg-card);color:var(--text-primary);text-decoration:none}
+    .filter-reset{display:inline-flex;align-items:center;gap:8px;padding:11px 20px;border-radius:10px;font-size:13.5px;font-weight:600;border:1.5px solid var(--border-color);background:var(--bg-card);color:var(--text-primary);text-decoration:none;transition:var(--transition)}
+    .filter-reset:hover{border-color:var(--primary);color:var(--primary)}
 
     /* Schools list */
     .school-list{display:flex;flex-direction:column;gap:14px}
@@ -569,22 +630,29 @@ if (table_exists($conn, 'schools')) {
 </div>
 
 <script>
+    /* THEME TOGGLE */
     (function () {
         const html = document.documentElement;
-        const t = document.getElementById('themeToggle');
-        const i = t.querySelector('i');
+        const btn  = document.getElementById('themeToggle');
+        const icon = btn.querySelector('i');
+
         function apply(theme) {
             html.setAttribute('data-theme', theme);
-            localStorage.setItem('educbridge-theme', theme);
-            if (theme === 'dark') { i.classList.remove('fa-moon'); i.classList.add('fa-sun'); }
-            else { i.classList.remove('fa-sun'); i.classList.add('fa-moon'); }
+            try { localStorage.setItem('educbridge-theme', theme); } catch (e) {}
+            icon.classList.toggle('fa-moon', theme === 'light');
+            icon.classList.toggle('fa-sun',  theme === 'dark');
         }
-        apply(localStorage.getItem('educbridge-theme') || 'light');
-        t.addEventListener('click', function () {
+
+        let saved = 'light';
+        try { saved = localStorage.getItem('educbridge-theme') || 'light'; } catch (e) {}
+        apply(saved);
+
+        btn.addEventListener('click', function () {
             apply(html.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
         });
     })();
 
+    /* MOBILE SIDEBAR */
     (function () {
         const h = document.getElementById('hamburger');
         const s = document.getElementById('sidebar');

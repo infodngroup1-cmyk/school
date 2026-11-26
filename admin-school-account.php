@@ -94,8 +94,6 @@ if (!in_array($status, ['all','active','inactive'], true)) $status = 'all';
 |--------------------------------------------------------------------------
 | LOAD SCHOOLS (with counts)
 |--------------------------------------------------------------------------
-| Name column is detected. Counts are computed from real tables, scoped
-| by schools.id.
 */
 $schools = [];
 
@@ -198,10 +196,7 @@ foreach ($schools as $s) {
     $total_classes  += (int)$s['classes_count'];
     $total_teachers += (int)$s['teachers_count'];
     $total_students += (int)$s['students_count'];
-    if (strtolower($schools[0]['status'] ?? '') === 'active' || ($s['status'] ?? 'active') === 'active') $active_count++;
 }
-// Recompute active_count properly
-$active_count = 0;
 foreach ($schools as $s) if (($s['status'] ?? 'active') === 'active') $active_count++;
 ?>
 <!DOCTYPE html>
@@ -222,8 +217,15 @@ foreach ($schools as $s) if (($s['status'] ?? 'active') === 'active') $active_co
         --warning:#f59e0b;--warning-light:rgba(245,158,11,.12);
         --danger:#ef4444;--danger-light:rgba(239,68,68,.1);
         --info:#0ea5e9;
-        --sidebar-bg:#0f172a;--sidebar-hover:rgba(255,255,255,.06);--sidebar-active:rgba(37,99,235,.22);
-        --sidebar-text:#cbd5e1;--sidebar-text-active:#fff;--sidebar-border:rgba(255,255,255,.08);
+
+        /* Sidebar — LIGHT in light mode */
+        --sidebar-bg:#ffffff;
+        --sidebar-hover:rgba(15,23,42,.05);
+        --sidebar-active:rgba(37,99,235,.12);
+        --sidebar-text:#475569;
+        --sidebar-text-active:#0f172a;
+        --sidebar-border:#e2e8f0;
+
         --bg-body:#f8fafc;--bg-card:#fff;--bg-alt:#f1f5f9;
         --text-primary:#0f172a;--text-secondary:#475569;--text-muted:#64748b;
         --border-color:#e2e8f0;
@@ -237,8 +239,14 @@ foreach ($schools as $s) if (($s['status'] ?? 'active') === 'active') $active_co
         --warning:#fbbf24;--warning-light:rgba(245,158,11,.18);
         --danger:#f87171;--danger-light:rgba(239,68,68,.15);
         --info:#38bdf8;
-        --sidebar-bg:#020617;--sidebar-hover:rgba(255,255,255,.05);--sidebar-active:rgba(59,130,246,.2);
-        --sidebar-text:#94a3b8;--sidebar-text-active:#fff;--sidebar-border:rgba(255,255,255,.06);
+
+        --sidebar-bg:#020617;
+        --sidebar-hover:rgba(255,255,255,.06);
+        --sidebar-active:rgba(59,130,246,.2);
+        --sidebar-text:#94a3b8;
+        --sidebar-text-active:#ffffff;
+        --sidebar-border:rgba(255,255,255,.08);
+
         --bg-body:#0b1120;--bg-card:#1e293b;--bg-alt:#1a2332;
         --text-primary:#f1f5f9;--text-secondary:#cbd5e1;--text-muted:#94a3b8;
         --border-color:#334155;
@@ -250,31 +258,31 @@ foreach ($schools as $s) if (($s['status'] ?? 'active') === 'active') $active_co
     body{font-family:'Inter',sans-serif;background:var(--bg-body);color:var(--text-primary);transition:background .4s ease,color .4s ease;overflow-x:hidden}
     .layout{display:flex;min-height:100vh}
 
-    .sidebar{width:260px;background:var(--sidebar-bg);color:var(--sidebar-text);display:flex;flex-direction:column;position:fixed;top:0;left:0;height:100vh;z-index:100;border-right:1px solid var(--sidebar-border);transition:transform .3s ease}
-    .sidebar-header{padding:22px 22px 18px;border-bottom:1px solid var(--sidebar-border);display:flex;align-items:center;gap:12px}
-    .sidebar-header img{width:42px;height:42px;object-fit:contain;border-radius:50%;border:2px solid rgba(255,255,255,.15);padding:2px;background:#fff}
-    .sidebar-brand{font-family:'Poppins',sans-serif;font-size:18px;font-weight:700;color:#fff;line-height:1.2}
-    .sidebar-brand span{color:#60a5fa}
+    .sidebar{width:260px;background:var(--sidebar-bg);color:var(--sidebar-text);display:flex;flex-direction:column;position:fixed;top:0;left:0;height:100vh;z-index:100;border-right:1px solid var(--sidebar-border);transition:transform .3s ease,background .4s ease,color .4s ease,border-color .4s ease}
+    .sidebar-header{padding:22px 22px 18px;border-bottom:1px solid var(--sidebar-border);display:flex;align-items:center;gap:12px;transition:border-color .4s ease}
+    .sidebar-header img{width:42px;height:42px;object-fit:contain;border-radius:50%;border:2px solid var(--sidebar-border);padding:2px;background:var(--bg-alt);transition:background .4s ease,border-color .4s ease}
+    .sidebar-brand{font-family:'Poppins',sans-serif;font-size:18px;font-weight:700;color:var(--sidebar-text-active);line-height:1.2;transition:color .4s ease}
+    .sidebar-brand span{color:var(--primary)}
     .sidebar-brand small{display:block;font-size:11px;font-weight:500;color:var(--sidebar-text);letter-spacing:.4px;margin-top:2px;text-transform:uppercase}
     .sidebar-nav{flex:1;padding:18px 12px;overflow-y:auto}
-    .nav-section-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--sidebar-text);opacity:.6;padding:12px 14px 8px}
+    .nav-section-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--sidebar-text);opacity:.7;padding:12px 14px 8px}
     .nav-item{display:flex;align-items:center;gap:12px;padding:11px 14px;color:var(--sidebar-text);text-decoration:none;font-size:14px;font-weight:500;border-radius:10px;margin-bottom:4px;transition:var(--transition);position:relative}
     .nav-item i.nav-icon{width:20px;text-align:center;font-size:15px}
-    .nav-item:hover{background:var(--sidebar-hover);color:#fff}
-    .nav-item:hover i.nav-icon{color:#60a5fa}
-    .nav-item.active{background:var(--sidebar-active);color:#fff}
-    .nav-item.active i.nav-icon{color:#60a5fa}
-    .nav-item.active::before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:3px;background:#3b82f6;border-radius:0 4px 4px 0}
-    .sidebar-profile{border-top:1px solid var(--sidebar-border);padding:16px 18px;display:flex;align-items:center;gap:12px;background:rgba(255,255,255,.02)}
+    .nav-item:hover{background:var(--sidebar-hover);color:var(--sidebar-text-active)}
+    .nav-item:hover i.nav-icon{color:var(--primary)}
+    .nav-item.active{background:var(--sidebar-active);color:var(--sidebar-text-active)}
+    .nav-item.active i.nav-icon{color:var(--primary)}
+    .nav-item.active::before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:3px;background:var(--primary);border-radius:0 4px 4px 0}
+    .sidebar-profile{border-top:1px solid var(--sidebar-border);padding:16px 18px;display:flex;align-items:center;gap:12px;transition:border-color .4s ease}
     .sidebar-avatar{width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#3b82f6,#8b5cf6);color:#fff;display:flex;align-items:center;justify-content:center;font-family:'Poppins',sans-serif;font-size:15px;font-weight:700;flex-shrink:0;box-shadow:0 4px 12px rgba(59,130,246,.35)}
     .sidebar-profile-info{flex:1;min-width:0}
-    .sidebar-profile-info .p-name{font-size:13.5px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .sidebar-profile-info .p-role{font-size:11.5px;color:var(--sidebar-text);opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .sidebar-profile-info .p-name{font-size:13.5px;font-weight:600;color:var(--sidebar-text-active);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:color .4s ease}
+    .sidebar-profile-info .p-role{font-size:11.5px;color:var(--sidebar-text);opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .sidebar-logout{width:34px;height:34px;border-radius:8px;background:rgba(239,68,68,.12);color:#f87171;display:flex;align-items:center;justify-content:center;text-decoration:none;font-size:13px;flex-shrink:0;transition:var(--transition)}
     .sidebar-logout:hover{background:#ef4444;color:#fff}
 
     .main{flex:1;margin-left:260px;min-height:100vh;display:flex;flex-direction:column;transition:margin-left .3s ease}
-    .topbar{background:var(--bg-card);border-bottom:1px solid var(--border-color);padding:14px 28px;display:flex;align-items:center;justify-content:space-between;gap:16px;position:sticky;top:0;z-index:50}
+    .topbar{background:var(--bg-card);border-bottom:1px solid var(--border-color);padding:14px 28px;display:flex;align-items:center;justify-content:space-between;gap:16px;position:sticky;top:0;z-index:50;transition:background .4s ease,border-color .4s ease}
     .topbar-left{display:flex;align-items:center;gap:14px}
     .hamburger{display:none;width:40px;height:40px;border-radius:10px;border:1.5px solid var(--border-color);background:var(--bg-body);color:var(--text-secondary);align-items:center;justify-content:center;cursor:pointer;font-size:15px}
     .hamburger:hover{border-color:var(--primary);color:var(--primary)}
@@ -312,14 +320,15 @@ foreach ($schools as $s) if (($s['status'] ?? 'active') === 'active') $active_co
     .kpi-info .lbl{font-size:12.5px;color:var(--text-muted);margin-top:3px;font-weight:500}
 
     /* Filters */
-    .filters{background:var(--bg-card);border:1px solid var(--border-color);border-radius:14px;padding:16px 18px;margin-bottom:20px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+    .filters{background:var(--bg-card);border:1px solid var(--border-color);border-radius:14px;padding:16px 18px;margin-bottom:20px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;transition:var(--transition)}
     .filter-group{position:relative;display:flex;align-items:center;flex:1 1 220px;min-width:180px}
     .filter-group i{position:absolute;left:13px;color:var(--text-muted);font-size:13px;pointer-events:none}
     .filter-group input,.filter-group select{width:100%;padding:11px 14px 11px 36px;border:1.5px solid var(--border-color);border-radius:10px;background:var(--bg-alt);color:var(--text-primary);font-family:inherit;font-size:13.5px;outline:none;transition:var(--transition)}
     .filter-group input:focus,.filter-group select:focus{border-color:var(--primary);background:var(--bg-card);box-shadow:0 0 0 3px rgba(37,99,235,.1)}
-    .filter-btn{display:inline-flex;align-items:center;gap:8px;padding:11px 20px;border-radius:10px;font-size:13.5px;font-weight:600;cursor:pointer;border:none;background:var(--primary);color:#fff;font-family:inherit}
+    .filter-btn{display:inline-flex;align-items:center;gap:8px;padding:11px 20px;border-radius:10px;font-size:13.5px;font-weight:600;cursor:pointer;border:none;background:var(--primary);color:#fff;font-family:inherit;transition:var(--transition)}
     .filter-btn:hover{background:var(--primary-dark)}
-    .filter-reset{display:inline-flex;align-items:center;gap:8px;padding:11px 20px;border-radius:10px;font-size:13.5px;font-weight:600;border:1.5px solid var(--border-color);background:var(--bg-card);color:var(--text-primary);text-decoration:none}
+    .filter-reset{display:inline-flex;align-items:center;gap:8px;padding:11px 20px;border-radius:10px;font-size:13.5px;font-weight:600;border:1.5px solid var(--border-color);background:var(--bg-card);color:var(--text-primary);text-decoration:none;transition:var(--transition)}
+    .filter-reset:hover{border-color:var(--primary);color:var(--primary)}
 
     /* School cards */
     .schools-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:18px}
@@ -367,8 +376,9 @@ foreach ($schools as $s) if (($s['status'] ?? 'active') === 'active') $active_co
     .sc-btn.danger:hover{background:var(--danger);color:#fff;border-color:var(--danger)}
     .sc-btn.success{color:#059669;border-color:rgba(16,185,129,.35)}
     .sc-btn.success:hover{background:var(--success);color:#fff;border-color:var(--success)}
+    [data-theme="dark"] .sc-btn.success{color:#34d399}
 
-    .empty-state{text-align:center;padding:60px 20px;color:var(--text-muted);background:var(--bg-card);border:1px solid var(--border-color);border-radius:16px}
+    .empty-state{text-align:center;padding:60px 20px;color:var(--text-muted);background:var(--bg-card);border:1px solid var(--border-color);border-radius:16px;transition:var(--transition)}
     .empty-state i{font-size:50px;opacity:.35;margin-bottom:14px;display:block}
     .empty-state h3{font-family:'Poppins',sans-serif;font-size:17px;font-weight:700;color:var(--text-primary);margin-bottom:6px}
     .empty-state p{font-size:14px;line-height:1.6}
@@ -627,31 +637,35 @@ foreach ($schools as $s) if (($s['status'] ?? 'active') === 'active') $active_co
 </div>
 
 <script>
+    /* Theme — bulletproof localStorage */
     (function () {
         const html = document.documentElement;
         const t = document.getElementById('themeToggle');
         const i = t.querySelector('i');
         function apply(theme) {
             html.setAttribute('data-theme', theme);
-            localStorage.setItem('educbridge-theme', theme);
+            try { localStorage.setItem('educbridge-theme', theme); } catch (e) {}
             if (theme === 'dark') { i.classList.remove('fa-moon'); i.classList.add('fa-sun'); }
             else { i.classList.remove('fa-sun'); i.classList.add('fa-moon'); }
         }
-        apply(localStorage.getItem('educbridge-theme') || 'light');
+        let saved = 'light';
+        try { saved = localStorage.getItem('educbridge-theme') || 'light'; } catch (e) {}
+        apply(saved);
         t.addEventListener('click', function () {
             apply(html.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
         });
     })();
 
+    /* Sidebar */
     (function () {
         const h = document.getElementById('hamburger');
         const s = document.getElementById('sidebar');
         const o = document.getElementById('overlay');
-        h.addEventListener('click', function () {
+        if (h) h.addEventListener('click', function () {
             s.classList.toggle('open');
             o.classList.toggle('show', s.classList.contains('open'));
         });
-        o.addEventListener('click', function () {
+        if (o) o.addEventListener('click', function () {
             s.classList.remove('open');
             o.classList.remove('show');
         });

@@ -23,8 +23,9 @@ $level_order  = ['Nursery','Primary','O_Level','A_Level'];
 |--------------------------------------------------------------------------
 */
 $classes_all = [];
+// FIXED: Changed c.academic_year to c.year_of_study to match school.sql
 $cstmt = mysqli_prepare($conn, "
-    SELECT c.id, c.class_name, c.level, c.academic_year
+    SELECT c.id, c.class_name, c.level, c.year_of_study AS academic_year
     FROM classes c
     WHERE c.school_id = ?
     ORDER BY FIELD(c.level,'Nursery','Primary','O_Level','A_Level'), c.class_name ASC
@@ -459,6 +460,7 @@ if (isset($_GET['error'])) { $message = urldecode($_GET['error']); $message_type
             <div class="nav-section-title">System</div>
             
             <a href="school-reports.php" class="nav-item active"><i class="fas fa-chart-line nav-icon"></i> Reports</a>
+            <a href="academic-reports.php" class="nav-item"><i class="fas fa-file-alt nav-icon"></i> Academic Reports</a>
             <a href="school-settings.php" class="nav-item"><i class="fas fa-cog nav-icon"></i> Settings</a>
         </nav>
         <div class="sidebar-profile">
@@ -505,9 +507,17 @@ if (isset($_GET['error'])) { $message = urldecode($_GET['error']); $message_type
                         <strong><?= $recent_students; ?></strong> new in the last 7 days
                     </div>
                 </div>
-                <a href="school-add-student.php" class="btn primary">
-                    <i class="fas fa-plus"></i> Add Student
-                </a>
+                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                    <a href="school-recycle-bin.php" class="btn primary">
+                        <i class="fas fa-trash"></i> Recycle Bin
+                    </a>
+                    <a href="school-add-student.php" class="btn primary">
+                        <i class="fas fa-plus"></i> Add Student
+                    </a>
+                    <a href="school-student-cards.php" class="btn primary">
+                        <i class="fas fa-id-card"></i> Students Cards
+                    </a>
+                </div>
             </div>
 
             <!-- Summary cards -->

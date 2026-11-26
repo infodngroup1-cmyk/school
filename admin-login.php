@@ -619,9 +619,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         </a>
 
         <div class="card-back">
-            <a href="index.php">
-                <i class="fas fa-arrow-left"></i> Back to Educ Bridge
-            </a>
+            <a href="index.php"> <i class="fas fa-arrow-left"></i>  Back To Home</a>
         </div>
 
     </div>

@@ -424,8 +424,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST' && $prefilled !== '' && $step !== 'set
             <?php endif; ?>
 
             <div style="text-align:center;margin-top:20px;">
-                <a href="online-registration.php" style="font-size:13px;color:var(--text-muted);text-decoration:none;">
-                    <i class="fas fa-arrow-left"></i> Back to Registration
+                <a href="index.php" style="font-size:13px;color:var(--text-muted);text-decoration:none;">
+                    <i class="fas fa-arrow-left"></i> Back to Home
                 </a>
             </div>
 

@@ -19,7 +19,7 @@ require_once 'db.php';
 
 $imap_host     = '{imap.gmail.com:993/imap/ssl}[Gmail]/All Mail';
 $imap_user     = 'info.dngroup1@gmail.com';
-$imap_password = 'rsxm dxju dnvp yleu';
+$imap_password = 'onbn hyni xjad cnmi';
 
 $log = function ($msg) {
     $line = "[" . date('Y-m-d H:i:s') . "] " . $msg . "\n";

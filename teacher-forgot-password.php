@@ -76,7 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'reque
                         try {
                             $mail->isSMTP();
                             $mail->Host = "smtp.gmail.com"; $mail->SMTPAuth = true;
-                            $mail->Username = "info.dngroup1@gmail.com"; $mail->Password = "rsxm dxju dnvp yleu";
+                            $mail->Username = "info.dngroup1@gmail.com"; $mail->Password = "onbn hyni xjad cnmi";
                             $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS; $mail->Port = 587;
                             $mail->setFrom("info.dngroup1@gmail.com", "Educ Bridge");
                             $mail->addAddress($t['email'], $t['name']);

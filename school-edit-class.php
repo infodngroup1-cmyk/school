@@ -374,6 +374,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <a href="school-events.php" class="nav-item"><i class="fas fa-calendar-alt nav-icon"></i> Events</a>
             <div class="nav-section-title">System</div>
             <a href="school-reports.php" class="nav-item active"><i class="fas fa-chart-line nav-icon"></i> Reports</a>
+            <a href="academic-reports.php" class="nav-item"><i class="fas fa-file-alt nav-icon"></i> Academic Reports</a>
             <a href="school-settings.php" class="nav-item"><i class="fas fa-cog nav-icon"></i> Settings</a>
         </nav>
         <div class="sidebar-profile">
@@ -458,7 +459,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <div class="form-group">
                             <label for="class_name">Class Name <span class="required">*</span></label>
                             <div class="input-icon">
-                                <i class="fas fa-tag"></i>
+                                <i class=""></i>
                                 <input type="text" id="class_name" name="class_name" maxlength="120"
                                        value="<?= htmlspecialchars($f['class_name']); ?>" required>
                             </div>
@@ -471,7 +472,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <div class="form-group">
                             <label for="class_teacher_id">Class Teacher <span class="opt">(optional)</span></label>
                             <div class="input-icon">
-                                <i class="fas fa-chalkboard-teacher"></i>
+                                <i class="fas "></i>
                                 <select id="class_teacher_id" name="class_teacher_id">
                                     <option value="">— Unassigned —</option>
                                     <?php foreach ($teachers as $t): ?>
@@ -487,7 +488,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             <div class="form-group">
                                 <label for="capacity">Capacity <span class="opt">(optional)</span></label>
                                 <div class="input-icon">
-                                    <i class="fas fa-users"></i>
+                                    <i class="fas "></i>
                                     <input type="number" id="capacity" name="capacity" min="1" max="500"
                                            placeholder="e.g. 40"
                                            value="<?= htmlspecialchars($f['capacity']); ?>">
@@ -496,7 +497,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             <div class="form-group">
                                 <label for="room">Room / Location <span class="opt">(optional)</span></label>
                                 <div class="input-icon">
-                                    <i class="fas fa-door-open"></i>
+                                    <i class="fas fa-"></i>
                                     <input type="text" id="room" name="room" maxlength="80"
                                            placeholder="e.g. Block B, Room 12"
                                            value="<?= htmlspecialchars($f['room']); ?>">

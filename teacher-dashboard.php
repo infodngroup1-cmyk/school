@@ -47,7 +47,7 @@ if (isset($_GET['logout'])) {
 
 /*
 |--------------------------------------------------------------------------
-| HELPERS — defensive DB access
+| HELPERS — 100% Crash-Proof DB access
 |--------------------------------------------------------------------------
 */
 function table_exists($conn, $t) {
@@ -62,79 +62,84 @@ function col_exists($conn, $t, $c) {
     return $r && mysqli_num_rows($r) > 0;
 }
 function safe_count($conn, $sql, $types = "", $params = []) {
-    $stmt = @mysqli_prepare($conn, $sql);
-    if (!$stmt) return 0;
-    if ($types !== "" && !empty($params)) mysqli_stmt_bind_param($stmt, $types, ...$params);
-    mysqli_stmt_execute($stmt);
-    $res = mysqli_stmt_get_result($stmt);
-    $n   = $res ? (int) mysqli_fetch_assoc($res)['total'] : 0;
-    mysqli_stmt_close($stmt);
-    return $n;
+    try {
+        $stmt = @mysqli_prepare($conn, $sql);
+        if (!$stmt) return 0;
+        if ($types !== "" && !empty($params)) mysqli_stmt_bind_param($stmt, $types, ...$params);
+        mysqli_stmt_execute($stmt);
+        $res = mysqli_stmt_get_result($stmt);
+        $n   = $res ? (int) mysqli_fetch_assoc($res)['total'] : 0;
+        mysqli_stmt_close($stmt);
+        return $n;
+    } catch (Throwable $e) {
+        return 0;
+    }
+}
+function safe_query($conn, $sql, $types = "", $params = []) {
+    try {
+        $stmt = @mysqli_prepare($conn, $sql);
+        if (!$stmt) return null;
+        if ($types !== "" && !empty($params)) mysqli_stmt_bind_param($stmt, $types, ...$params);
+        mysqli_stmt_execute($stmt);
+        return mysqli_stmt_get_result($stmt);
+    } catch (Throwable $e) {
+        return null;
+    }
 }
 
 /*
 |--------------------------------------------------------------------------
-| STATS — school-scoped
+| STATS — Teacher Specific
 |--------------------------------------------------------------------------
 */
-$students_count   = table_exists($conn, 'students')
-    ? safe_count($conn, "SELECT COUNT(*) AS total FROM students WHERE school_id = ?", "i", [$school_id])
-    : 0;
 
-$subjects_count   = table_exists($conn, 'subjects')
-    ? safe_count($conn, "SELECT COUNT(*) AS total FROM subjects WHERE school_id = ?", "i", [$school_id])
-    : 0;
+// 1. Students Count (Based on classes they teach)
+$students_count = 0;
+if (table_exists($conn, 'students') && table_exists($conn, 'classes') && table_exists($conn, 'subject_class_teachers')) {
+    $students_count = safe_count($conn, "
+        SELECT COUNT(DISTINCT s.id) AS total
+        FROM students s
+        INNER JOIN classes c ON c.id = s.class_id
+        WHERE c.school_id = ?
+          AND (
+              c.class_teacher_id = ?
+              OR EXISTS (
+                  SELECT 1 FROM subject_class_teachers sct
+                  WHERE sct.class_id = c.id AND sct.teacher_id = ?
+              )
+          )
+    ", "iii", [$school_id, $teacher_id, $teacher_id]);
+}
 
-$classes_count    = table_exists($conn, 'classes')
-    ? safe_count($conn, "SELECT COUNT(*) AS total FROM classes WHERE school_id = ?", "i", [$school_id])
-    : 0;
-
-$active_classes   = table_exists($conn, 'classes')
-    ? safe_count($conn, "SELECT COUNT(*) AS total FROM classes WHERE school_id = ? AND status = 'active'", "i", [$school_id])
-    : 0;
-
-/*
-| Teacher-specific stats
-|--------------------------------------------------------------------------
-| Subjects: a teacher is linked to subjects via subject_class_teachers.
-| Classes:  a teacher is linked to classes via classes.class_teacher_id.
-*/
+// 2. My Subjects Count
 $my_subjects_count = 0;
 if (table_exists($conn, 'subject_class_teachers') && table_exists($conn, 'subjects')) {
     $my_subjects_count = safe_count($conn, "
         SELECT COUNT(DISTINCT s.id) AS total
         FROM subjects s
-        INNER JOIN subject_class_teachers sct
-                ON sct.subject_id = s.id AND sct.school_id = s.school_id
+        INNER JOIN subject_class_teachers sct ON sct.subject_id = s.id
         WHERE s.school_id = ? AND sct.teacher_id = ?
     ", "ii", [$school_id, $teacher_id]);
 }
 
+// 3. My Classes Count
 $my_classes_count = 0;
-if (table_exists($conn, 'classes') && col_exists($conn, 'classes', 'class_teacher_id')) {
-    $my_classes_count = safe_count($conn,
-        "SELECT COUNT(*) AS total FROM classes WHERE school_id = ? AND class_teacher_id = ?",
-        "ii", [$school_id, $teacher_id]);
+if (table_exists($conn, 'classes') && table_exists($conn, 'subject_class_teachers')) {
+    $my_classes_count = safe_count($conn, "
+        SELECT COUNT(*) AS total
+        FROM classes c
+        WHERE c.school_id = ?
+          AND (
+              c.class_teacher_id = ?
+              OR EXISTS (
+                  SELECT 1 FROM subject_class_teachers sct
+                  WHERE sct.class_id = c.id AND sct.teacher_id = ?
+              )
+          )
+    ", "iii", [$school_id, $teacher_id, $teacher_id]);
 }
 
-$announcements_count = table_exists($conn, 'announcements')
-    ? safe_count($conn, "SELECT COUNT(*) AS total FROM announcements WHERE school_id = ?", "i", [$school_id])
-    : 0;
-
-$events_count = table_exists($conn, 'events')
-    ? safe_count($conn, "SELECT COUNT(*) AS total FROM events WHERE school_id = ?", "i", [$school_id])
-    : 0;
-
-/* Unread messages */
-$unread_messages = 0;
-if (table_exists($conn, 'messages')) {
-    $unread_messages = safe_count($conn, "
-        SELECT COUNT(*) AS total FROM messages
-        WHERE school_id = ? AND (teacher_id = ? OR teacher_id IS NULL) AND status = 'unread'
-    ", "ii", [$school_id, $teacher_id]);
-}
-
-/* Marks entered by this teacher (only if table has teacher_id) */
+// 4. Marks Count
 $marks_count = 0;
 if (table_exists($conn, 'marks') && col_exists($conn, 'marks', 'teacher_id')) {
     $marks_count = safe_count($conn,
@@ -142,103 +147,116 @@ if (table_exists($conn, 'marks') && col_exists($conn, 'marks', 'teacher_id')) {
         "ii", [$school_id, $teacher_id]);
 }
 
-/*
-|--------------------------------------------------------------------------
-| RECENT ANNOUNCEMENTS (latest 3)
-|--------------------------------------------------------------------------
-*/
-$recent_announcements = null;
-if (table_exists($conn, 'announcements')) {
-    $ann_stmt = @mysqli_prepare($conn, "
-        SELECT id, title, body, created_at
-        FROM announcements
-        WHERE school_id = ?
-        ORDER BY created_at DESC
-        LIMIT 3
-    ");
-    if ($ann_stmt) {
-        mysqli_stmt_bind_param($ann_stmt, "i", $school_id);
-        mysqli_stmt_execute($ann_stmt);
-        $recent_announcements = mysqli_stmt_get_result($ann_stmt);
-    }
+// 5. Announcements (EXACTLY matching teacher-announcements.php logic)
+$announcements_count = 0;
+if (table_exists($conn, 'school_announcement_recipients')) {
+    $announcements_count = safe_count($conn, "
+        SELECT COUNT(*) AS total
+        FROM school_announcement_recipients
+        WHERE recipient_type = 'teacher' AND recipient_id = ? AND school_id = ?
+    ", "ii", [$teacher_id, $school_id]);
 }
+
+// 6. Events Count (from admin_events)
+$events_count = 0;
+if (table_exists($conn, 'admin_events')) {
+    $events_count = safe_count($conn, "SELECT COUNT(*) AS total FROM admin_events WHERE event_date >= CURDATE() AND (audience IN ('schools', 'all') OR audience IS NULL)");
+}
+
+// 7. Unread Messages
+$unread_messages = 0; 
+// The current 'messages' table in your DB is a contact form and doesn't have school_id/teacher_id.
 
 /*
 |--------------------------------------------------------------------------
-| UPCOMING EVENTS (next 3)
+| LISTS
 |--------------------------------------------------------------------------
 */
+
+// Recent Announcements (EXACTLY matching teacher-announcements.php logic)
+$recent_announcements = null;
+if (table_exists($conn, 'school_announcements') && table_exists($conn, 'school_announcement_recipients')) {
+    $recent_announcements = safe_query($conn, "
+        SELECT sa.id, sa.title, sa.body, sa.created_at
+        FROM school_announcements sa
+        INNER JOIN school_announcement_recipients sar 
+                ON sar.announcement_id = sa.id
+               AND sar.recipient_type = 'teacher'
+               AND sar.recipient_id = ?
+               AND sar.school_id = ?
+        WHERE sa.school_id = ?
+        ORDER BY sa.created_at DESC
+        LIMIT 3
+    ", "iii", [$teacher_id, $school_id, $school_id]);
+}
+
+// Upcoming Events
 $upcoming_events = null;
-if (table_exists($conn, 'events')) {
-    $ev_stmt = @mysqli_prepare($conn, "
+if (table_exists($conn, 'admin_events')) {
+    $upcoming_events = safe_query($conn, "
         SELECT id, title, description, event_date, location
-        FROM events
-        WHERE school_id = ? AND event_date >= CURDATE()
+        FROM admin_events
+        WHERE event_date >= CURDATE() AND (audience IN ('schools', 'all') OR audience IS NULL)
         ORDER BY event_date ASC
         LIMIT 3
     ");
-    if ($ev_stmt) {
-        mysqli_stmt_bind_param($ev_stmt, "i", $school_id);
-        mysqli_stmt_execute($ev_stmt);
-        $upcoming_events = mysqli_stmt_get_result($ev_stmt);
-    }
 }
 
-/*
-|--------------------------------------------------------------------------
-| MY SUBJECTS — via subject_class_teachers (real schema)
-|--------------------------------------------------------------------------
-*/
+// My Subjects
 $my_subjects = null;
 if (table_exists($conn, 'subject_class_teachers') && table_exists($conn, 'subjects')) {
-    $ms_stmt = @mysqli_prepare($conn, "
+    $my_subjects = safe_query($conn, "
         SELECT DISTINCT s.id, s.subject_name, s.subject_code, s.level,
                         s.credits, s.week_hours, s.max_marks, s.status
         FROM subjects s
-        INNER JOIN subject_class_teachers sct
-                ON sct.subject_id = s.id AND sct.school_id = s.school_id
+        INNER JOIN subject_class_teachers sct ON sct.subject_id = s.id
         WHERE s.school_id = ? AND sct.teacher_id = ?
         ORDER BY s.subject_name ASC
         LIMIT 6
-    ");
-    if ($ms_stmt) {
-        mysqli_stmt_bind_param($ms_stmt, "ii", $school_id, $teacher_id);
-        mysqli_stmt_execute($ms_stmt);
-        $my_subjects = mysqli_stmt_get_result($ms_stmt);
-    }
+    ", "ii", [$school_id, $teacher_id]);
 }
 
-/*
-|--------------------------------------------------------------------------
-| MY CLASSES — via classes.class_teacher_id
-|--------------------------------------------------------------------------
-*/
+// My Classes
 $my_classes = null;
-if (table_exists($conn, 'classes') && col_exists($conn, 'classes', 'class_teacher_id')) {
-    $has_year = col_exists($conn, 'classes', 'year_of_study');
-    $year_sel = $has_year ? ", c.year_of_study" : ", '' AS year_of_study";
-
-    $mc_stmt = @mysqli_prepare($conn, "
+if (table_exists($conn, 'classes') && table_exists($conn, 'subject_class_teachers')) {
+    $my_classes = safe_query($conn, "
         SELECT c.id, c.class_name, c.level, c.room, c.status,
                (SELECT COUNT(*) FROM students s WHERE s.class_id = c.id) AS student_count
-               {$year_sel}
         FROM classes c
-        WHERE c.school_id = ? AND c.class_teacher_id = ?
+        WHERE c.school_id = ?
+          AND (
+              c.class_teacher_id = ?
+              OR EXISTS (
+                  SELECT 1 FROM subject_class_teachers sct
+                  WHERE sct.class_id = c.id AND sct.teacher_id = ?
+              )
+          )
         ORDER BY c.class_name ASC
         LIMIT 6
-    ");
-    if ($mc_stmt) {
-        mysqli_stmt_bind_param($mc_stmt, "ii", $school_id, $teacher_id);
-        mysqli_stmt_execute($mc_stmt);
-        $my_classes = mysqli_stmt_get_result($mc_stmt);
-    }
+    ", "iii", [$school_id, $teacher_id, $teacher_id]);
 }
 
-/*
-|--------------------------------------------------------------------------
-| MY PROFILE (for welcome banner)
-|--------------------------------------------------------------------------
-*/
+// My Students (Real Data)
+$my_students = null;
+if (table_exists($conn, 'students') && table_exists($conn, 'classes') && table_exists($conn, 'subject_class_teachers')) {
+    $my_students = safe_query($conn, "
+        SELECT DISTINCT s.id, s.first_name, s.last_name, s.student_code, c.class_name, c.level
+        FROM students s
+        INNER JOIN classes c ON c.id = s.class_id
+        WHERE c.school_id = ?
+          AND (
+              c.class_teacher_id = ?
+              OR EXISTS (
+                  SELECT 1 FROM subject_class_teachers sct
+                  WHERE sct.class_id = c.id AND sct.teacher_id = ?
+              )
+          )
+        ORDER BY s.first_name ASC
+        LIMIT 10
+    ", "iii", [$school_id, $teacher_id, $teacher_id]);
+}
+
+// Profile (for welcome banner)
 $my_diploma = '';
 $my_levels  = '';
 if (table_exists($conn, 'teachers')) {
@@ -247,16 +265,10 @@ if (table_exists($conn, 'teachers')) {
     if (col_exists($conn, 'teachers', 'teaching_level'))  $cols[] = 'teaching_level';
 
     if (!empty($cols)) {
-        $p_stmt = @mysqli_prepare($conn, "SELECT " . implode(',', $cols) . " FROM teachers WHERE id = ? LIMIT 1");
-        if ($p_stmt) {
-            mysqli_stmt_bind_param($p_stmt, "i", $teacher_id);
-            mysqli_stmt_execute($p_stmt);
-            $p_res = mysqli_stmt_get_result($p_stmt);
-            if ($p_res && ($row = mysqli_fetch_assoc($p_res))) {
-                $my_diploma = $row['diploma'] ?? '';
-                $my_levels  = $row['teaching_level'] ?? '';
-            }
-            mysqli_stmt_close($p_stmt);
+        $p_res = safe_query($conn, "SELECT " . implode(',', $cols) . " FROM teachers WHERE id = ? LIMIT 1", "i", [$teacher_id]);
+        if ($p_res && ($row = mysqli_fetch_assoc($p_res))) {
+            $my_diploma = $row['diploma'] ?? '';
+            $my_levels  = $row['teaching_level'] ?? '';
         }
     }
 }
@@ -282,7 +294,6 @@ $level_colors = [
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
-        /* [same CSS as your file — unchanged] */
         :root {
             --primary:#2563eb;--primary-dark:#1d4ed8;--primary-light:#dbeafe;
             --success:#10b981;--success-light:rgba(16,185,129,.1);
@@ -464,6 +475,7 @@ $level_colors = [
             <a href="teacher-events.php" class="nav-item"><i class="fas fa-calendar-alt nav-icon"></i> Events</a>
             <div class="nav-section-title">System</div>
             <a href="teacher-reports.php" class="nav-item"><i class="fas fa-chart-line nav-icon"></i> Reports</a>
+            <a href="teacher-academic-reports.php" class="nav-item"><i class="fas fa-file-alt nav-icon"></i> Academic Reports</a>
             <a href="teacher-settings.php" class="nav-item"><i class="fas fa-cog nav-icon"></i> Settings</a>
         </nav>
         <div class="sidebar-profile">
@@ -489,7 +501,7 @@ $level_colors = [
             </div>
             <div class="topbar-actions">
                 <button class="topbar-btn theme-btn" id="themeToggle" aria-label="Toggle theme"><i class="fas fa-moon"></i></button>
-                <a href="teacher-messages.php" class="topbar-btn" title="Messages">
+                <a href="teacher-announcements.php" class="topbar-btn" title="Messages">
                     <i class="fas fa-bell"></i>
                     <?php if ($unread_messages > 0): ?><span class="dot"></span><?php endif; ?>
                 </a>
@@ -522,7 +534,7 @@ $level_colors = [
             <div class="stats-grid">
                 <a href="teacher-students.php" class="stat-card">
                     <div class="stat-icon blue"><i class="fas fa-user-graduate"></i></div>
-                    <div class="stat-info"><div class="num"><?= $students_count; ?></div><div class="lbl">Students</div></div>
+                    <div class="stat-info"><div class="num"><?= $students_count; ?></div><div class="lbl">My Students</div></div>
                 </a>
                 <a href="teacher-subjects.php" class="stat-card">
                     <div class="stat-icon green"><i class="fas fa-book"></i></div>
@@ -542,7 +554,7 @@ $level_colors = [
                 </a>
                 <a href="teacher-events.php" class="stat-card">
                     <div class="stat-icon teal"><i class="fas fa-calendar-alt"></i></div>
-                    <div class="stat-info"><div class="num"><?= $events_count; ?></div><div class="lbl">Events</div></div>
+                    <div class="stat-info"><div class="num"><?= $events_count; ?></div><div class="lbl">Upcoming Events</div></div>
                 </a>
             </div>
 
@@ -654,6 +666,45 @@ $level_colors = [
                     </div>
                 <?php else: ?>
                     <div class="empty-state"><i class="fas fa-layer-group"></i><p>You're not assigned as class teacher for any classes yet.</p></div>
+                <?php endif; ?>
+            </div>
+
+            <!-- MY STUDENTS -->
+            <div class="section-card">
+                <div class="section-card-header">
+                    <h3><i class="fas fa-user-graduate"></i> My Students (Recent 10)</h3>
+                    <a href="teacher-students.php" class="section-link">View all <i class="fas fa-arrow-right"></i></a>
+                </div>
+                <?php if ($my_students && mysqli_num_rows($my_students) > 0): ?>
+                    <div class="quick-grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));">
+                        <?php while ($stu = mysqli_fetch_assoc($my_students)): ?>
+                            <?php
+                                $full_name = trim($stu['first_name'] . ' ' . $stu['last_name']);
+                                if ($full_name === '') $full_name = 'Unnamed Student';
+                                $s_initials = "";
+                                foreach (explode(" ", $full_name) as $part) {
+                                    if ($part !== "") { $s_initials .= strtoupper($part[0]); if (strlen($s_initials) >= 2) break; }
+                                }
+                                $lv_col = $level_colors[$stu['level']] ?? 'gray';
+                            ?>
+                            <a href="teacher-students.php?id=<?= (int)$stu['id']; ?>" class="list-item" style="margin:0;">
+                                <div class="li-icon ok" style="background:linear-gradient(135deg,#10b981,#34d399);color:#fff;">
+                                    <?= htmlspecialchars($s_initials); ?>
+                                </div>
+                                <div class="li-body">
+                                    <div class="li-title"><?= htmlspecialchars($full_name); ?></div>
+                                    <div class="li-meta">
+                                        <span class="pill <?= $lv_col; ?>"><?= htmlspecialchars($stu['class_name']); ?></span>
+                                        <?php if (!empty($stu['student_code'])): ?>
+                                            <span><i class="fas fa-hashtag"></i> <?= htmlspecialchars($stu['student_code']); ?></span>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+                            </a>
+                        <?php endwhile; ?>
+                    </div>
+                <?php else: ?>
+                    <div class="empty-state"><i class="fas fa-user-graduate"></i><p>No students found in your classes yet.</p></div>
                 <?php endif; ?>
             </div>
 

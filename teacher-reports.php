@@ -43,14 +43,18 @@ function col_exists($conn, $t, $c) {
     return $r && mysqli_num_rows($r) > 0;
 }
 function c_count($conn, $sql, $types = "", $params = []) {
-    $s = @mysqli_prepare($conn, $sql);
-    if (!$s) return 0;
-    if ($types !== "" && !empty($params)) mysqli_stmt_bind_param($s, $types, ...$params);
-    mysqli_stmt_execute($s);
-    $r = mysqli_stmt_get_result($s);
-    $n = $r ? (int) mysqli_fetch_assoc($r)['total'] : 0;
-    mysqli_stmt_close($s);
-    return $n;
+    try {
+        $s = @mysqli_prepare($conn, $sql);
+        if (!$s) return 0;
+        if ($types !== "" && !empty($params)) mysqli_stmt_bind_param($s, $types, ...$params);
+        mysqli_stmt_execute($s);
+        $r = mysqli_stmt_get_result($s);
+        $n = $r ? (int) mysqli_fetch_assoc($r)['total'] : 0;
+        mysqli_stmt_close($s);
+        return $n;
+    } catch (Throwable $e) {
+        return 0;
+    }
 }
 
 /* Level display */
@@ -67,7 +71,6 @@ $level_colors = [
 |--------------------------------------------------------------------------
 | KPI 1 — My classes / students
 |--------------------------------------------------------------------------
-| A teacher "manages" a class when classes.class_teacher_id = teacher_id.
 */
 $my_classes_count = 0;
 $my_students_count = 0;
@@ -114,7 +117,6 @@ if ($has_marks && col_exists($conn, 'marks', 'class_id') && col_exists($conn, 'm
             "SELECT COUNT(*) AS total FROM marks WHERE school_id = ? AND teacher_id = ?",
             "ii", [$school_id, $teacher_id]);
     } else {
-        /* Fallback: count marks in classes this teacher manages */
         $marks_total = c_count($conn, "
             SELECT COUNT(*) AS total FROM marks m
             INNER JOIN classes c ON c.id = m.class_id
@@ -147,25 +149,32 @@ if (table_exists($conn, 'attendance')) {
 
 /*
 |--------------------------------------------------------------------------
-| KPI 5 — Messages
+| KPI 5 — Messages (Safely checked for missing columns)
 |--------------------------------------------------------------------------
 */
 $messages_sent     = 0;
 $messages_received = 0;
 if (table_exists($conn, 'messages')) {
-    $messages_sent = c_count($conn,
-        "SELECT COUNT(*) AS total FROM messages WHERE school_id = ? AND sender_teacher_id = ?",
-        "ii", [$school_id, $teacher_id]);
-    $messages_received = c_count($conn,
-        "SELECT COUNT(*) AS total FROM messages WHERE school_id = ? AND teacher_id = ?",
-        "ii", [$school_id, $teacher_id]);
+    $has_school_id = col_exists($conn, 'messages', 'school_id');
+    $has_receiver  = col_exists($conn, 'messages', 'teacher_id');
+    $has_sender    = col_exists($conn, 'messages', 'sender_teacher_id');
+
+    if ($has_school_id && $has_receiver) {
+        $messages_received = c_count($conn,
+            "SELECT COUNT(*) AS total FROM messages WHERE school_id = ? AND teacher_id = ?",
+            "ii", [$school_id, $teacher_id]);
+    }
+    if ($has_school_id && $has_sender) {
+        $messages_sent = c_count($conn,
+            "SELECT COUNT(*) AS total FROM messages WHERE school_id = ? AND sender_teacher_id = ?",
+            "ii", [$school_id, $teacher_id]);
+    }
 }
 
 /*
 |--------------------------------------------------------------------------
-| CHART 1 — My activity last 12 months (attendance + marks + messages)
+| CHART 1 — My activity last 12 months
 |--------------------------------------------------------------------------
-| Each point counts how many actions this teacher did that month.
 */
 $labels_month = [];
 for ($i = 11; $i >= 0; $i--) $labels_month[] = date('M Y', strtotime("-$i months"));
@@ -174,20 +183,14 @@ $activity_attendance = array_fill(0, 12, 0);
 $activity_marks      = array_fill(0, 12, 0);
 $activity_messages   = array_fill(0, 12, 0);
 
-if (table_exists($conn, 'attendance') && col_exists($conn, 'attendance', 'att_date')) {
-    $date_col = 'att_date';
-    $where_t  = col_exists($conn, 'attendance', 'teacher_id') ? " AND teacher_id = ? " : "";
-    $types    = "ii" . ($where_t ? "i" : "");
-    $params   = $where_t ? [$school_id, strtotime('-11 months'), $teacher_id]
-                         : [$school_id, strtotime('-11 months')];
-    /* Simpler: build a query grouping by month and pull in one pass */
-    if (col_exists($conn, 'attendance', 'teacher_id')) {
+if (table_exists($conn, 'attendance') && col_exists($conn, 'attendance', 'att_date') && col_exists($conn, 'attendance', 'teacher_id')) {
+    try {
         $q = mysqli_prepare($conn, "
-            SELECT DATE_FORMAT(`{$date_col}`, '%b %Y') AS label, COUNT(*) AS total
+            SELECT DATE_FORMAT(att_date, '%b %Y') AS label, COUNT(*) AS total
             FROM attendance
             WHERE school_id = ? AND teacher_id = ?
-              AND `{$date_col}` >= DATE_SUB(CURDATE(), INTERVAL 12 MONTH)
-            GROUP BY YEAR(`{$date_col}`), MONTH(`{$date_col}`)
+              AND att_date >= DATE_SUB(CURDATE(), INTERVAL 12 MONTH)
+            GROUP BY YEAR(att_date), MONTH(att_date)
         ");
         if ($q) {
             mysqli_stmt_bind_param($q, "ii", $school_id, $teacher_id);
@@ -198,18 +201,17 @@ if (table_exists($conn, 'attendance') && col_exists($conn, 'attendance', 'att_da
             foreach ($labels_month as $idx => $lbl) $activity_attendance[$idx] = $map[$lbl] ?? 0;
             mysqli_stmt_close($q);
         }
-    }
+    } catch (Throwable $e) {}
 }
 
-if ($has_marks && col_exists($conn, 'marks', 'created_at')) {
-    $date_col = 'created_at';
-    if ($marks_has_teacher) {
+if ($has_marks && col_exists($conn, 'marks', 'created_at') && $marks_has_teacher) {
+    try {
         $q = mysqli_prepare($conn, "
-            SELECT DATE_FORMAT(`{$date_col}`, '%b %Y') AS label, COUNT(*) AS total
+            SELECT DATE_FORMAT(created_at, '%b %Y') AS label, COUNT(*) AS total
             FROM marks
             WHERE school_id = ? AND teacher_id = ?
-              AND `{$date_col}` >= DATE_SUB(CURDATE(), INTERVAL 12 MONTH)
-            GROUP BY YEAR(`{$date_col}`), MONTH(`{$date_col}`)
+              AND created_at >= DATE_SUB(CURDATE(), INTERVAL 12 MONTH)
+            GROUP BY YEAR(created_at), MONTH(created_at)
         ");
         if ($q) {
             mysqli_stmt_bind_param($q, "ii", $school_id, $teacher_id);
@@ -220,7 +222,7 @@ if ($has_marks && col_exists($conn, 'marks', 'created_at')) {
             foreach ($labels_month as $idx => $lbl) $activity_marks[$idx] = $map[$lbl] ?? 0;
             mysqli_stmt_close($q);
         }
-    }
+    } catch (Throwable $e) {}
 }
 
 if (table_exists($conn, 'messages') && col_exists($conn, 'messages', 'created_at')) {
@@ -228,56 +230,53 @@ if (table_exists($conn, 'messages') && col_exists($conn, 'messages', 'created_at
     $has_receiver = col_exists($conn, 'messages', 'teacher_id');
     if ($has_sender || $has_receiver) {
         $field = $has_sender ? 'sender_teacher_id' : 'teacher_id';
-        $q = mysqli_prepare($conn, "
-            SELECT DATE_FORMAT(created_at, '%b %Y') AS label, COUNT(*) AS total
-            FROM messages
-            WHERE school_id = ? AND `{$field}` = ?
-              AND created_at >= DATE_SUB(CURDATE(), INTERVAL 12 MONTH)
-            GROUP BY YEAR(created_at), MONTH(created_at)
-        ");
-        if ($q) {
-            mysqli_stmt_bind_param($q, "ii", $school_id, $teacher_id);
-            mysqli_stmt_execute($q);
-            $res = mysqli_stmt_get_result($q);
-            $map = [];
-            while ($r = mysqli_fetch_assoc($res)) $map[$r['label']] = (int)$r['total'];
-            foreach ($labels_month as $idx => $lbl) $activity_messages[$idx] = $map[$lbl] ?? 0;
-            mysqli_stmt_close($q);
-        }
+        try {
+            $q = mysqli_prepare($conn, "
+                SELECT DATE_FORMAT(created_at, '%b %Y') AS label, COUNT(*) AS total
+                FROM messages
+                WHERE school_id = ? AND `{$field}` = ?
+                  AND created_at >= DATE_SUB(CURDATE(), INTERVAL 12 MONTH)
+                GROUP BY YEAR(created_at), MONTH(created_at)
+            ");
+            if ($q) {
+                mysqli_stmt_bind_param($q, "ii", $school_id, $teacher_id);
+                mysqli_stmt_execute($q);
+                $res = mysqli_stmt_get_result($q);
+                $map = [];
+                while ($r = mysqli_fetch_assoc($res)) $map[$r['label']] = (int)$r['total'];
+                foreach ($labels_month as $idx => $lbl) $activity_messages[$idx] = $map[$lbl] ?? 0;
+                mysqli_stmt_close($q);
+            }
+        } catch (Throwable $e) {}
     }
 }
 
 /*
 |--------------------------------------------------------------------------
-| CHART 2 — Attendance mix over the last 30 days (present/late/excused/absent)
+| CHART 2 — Attendance mix over the last 30 days
 |--------------------------------------------------------------------------
 */
 $att_mix = ['present' => 0, 'late' => 0, 'excused' => 0, 'absent' => 0];
 if (table_exists($conn, 'attendance') && col_exists($conn, 'attendance', 'status')) {
     $has_teacher_col = col_exists($conn, 'attendance', 'teacher_id');
+    try {
+        $sql = $has_teacher_col
+            ? "SELECT status, COUNT(*) AS total FROM attendance WHERE school_id = ? AND teacher_id = ? AND att_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY) GROUP BY status"
+            : "SELECT status, COUNT(*) AS total FROM attendance WHERE school_id = ? AND att_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY) GROUP BY status";
 
-    $sql = $has_teacher_col
-        ? "SELECT status, COUNT(*) AS total FROM attendance
-           WHERE school_id = ? AND teacher_id = ?
-             AND att_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
-           GROUP BY status"
-        : "SELECT status, COUNT(*) AS total FROM attendance
-           WHERE school_id = ?
-             AND att_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
-           GROUP BY status";
-
-    $q = mysqli_prepare($conn, $sql);
-    if ($q) {
-        if ($has_teacher_col) mysqli_stmt_bind_param($q, "ii", $school_id, $teacher_id);
-        else                  mysqli_stmt_bind_param($q, "i",  $school_id);
-        mysqli_stmt_execute($q);
-        $res = mysqli_stmt_get_result($q);
-        while ($r = mysqli_fetch_assoc($res)) {
-            $k = strtolower($r['status']);
-            if (isset($att_mix[$k])) $att_mix[$k] = (int)$r['total'];
+        $q = mysqli_prepare($conn, $sql);
+        if ($q) {
+            if ($has_teacher_col) mysqli_stmt_bind_param($q, "ii", $school_id, $teacher_id);
+            else                  mysqli_stmt_bind_param($q, "i",  $school_id);
+            mysqli_stmt_execute($q);
+            $res = mysqli_stmt_get_result($q);
+            while ($r = mysqli_fetch_assoc($res)) {
+                $k = strtolower($r['status']);
+                if (isset($att_mix[$k])) $att_mix[$k] = (int)$r['total'];
+            }
+            mysqli_stmt_close($q);
         }
-        mysqli_stmt_close($q);
-    }
+    } catch (Throwable $e) {}
 }
 $att_mix_labels = ['Present','Late','Excused','Absent'];
 $att_mix_values = [$att_mix['present'], $att_mix['late'], $att_mix['excused'], $att_mix['absent']];
@@ -294,30 +293,32 @@ $classes_chart_values = [];
 $classes_chart_colors = [];
 
 if (!empty($my_classes_count)) {
-    $q = mysqli_prepare($conn, "
-        SELECT c.id, c.class_name, c.level,
-               (SELECT COUNT(*) FROM students s WHERE s.class_id = c.id) AS student_count
-        FROM classes c
-        WHERE c.school_id = ? AND c.class_teacher_id = ?
-        ORDER BY c.class_name ASC
-        LIMIT 10
-    ");
-    if ($q) {
-        mysqli_stmt_bind_param($q, "ii", $school_id, $teacher_id);
-        mysqli_stmt_execute($q);
-        $res = mysqli_stmt_get_result($q);
-        while ($r = mysqli_fetch_assoc($res)) {
-            $classes_chart_labels[] = $r['class_name'];
-            $classes_chart_values[] = (int)$r['student_count'];
-            $classes_chart_colors[] = $level_colors[$r['level']] ?? '#7c3aed';
+    try {
+        $q = mysqli_prepare($conn, "
+            SELECT c.id, c.class_name, c.level,
+                   (SELECT COUNT(*) FROM students s WHERE s.class_id = c.id) AS student_count
+            FROM classes c
+            WHERE c.school_id = ? AND c.class_teacher_id = ?
+            ORDER BY c.class_name ASC
+            LIMIT 10
+        ");
+        if ($q) {
+            mysqli_stmt_bind_param($q, "ii", $school_id, $teacher_id);
+            mysqli_stmt_execute($q);
+            $res = mysqli_stmt_get_result($q);
+            while ($r = mysqli_fetch_assoc($res)) {
+                $classes_chart_labels[] = $r['class_name'];
+                $classes_chart_values[] = (int)$r['student_count'];
+                $classes_chart_colors[] = $level_colors[$r['level']] ?? '#7c3aed';
+            }
+            mysqli_stmt_close($q);
         }
-        mysqli_stmt_close($q);
-    }
+    } catch (Throwable $e) {}
 }
 
 /*
 |--------------------------------------------------------------------------
-| CHART 4 — Marks per class (subject entries)
+| CHART 4 — Marks per class
 |--------------------------------------------------------------------------
 */
 $marks_chart_labels = [];
@@ -325,33 +326,23 @@ $marks_chart_values = [];
 
 if ($has_marks && col_exists($conn, 'marks', 'class_id')) {
     $has_teacher_col = col_exists($conn, 'marks', 'teacher_id');
-    $sql = $has_teacher_col
-        ? "SELECT c.class_name, COUNT(m.id) AS total
-           FROM marks m
-           INNER JOIN classes c ON c.id = m.class_id
-           WHERE m.school_id = ? AND m.teacher_id = ?
-           GROUP BY c.id
-           ORDER BY total DESC
-           LIMIT 10"
-        : "SELECT c.class_name, COUNT(m.id) AS total
-           FROM marks m
-           INNER JOIN classes c ON c.id = m.class_id
-           WHERE m.school_id = ? AND c.class_teacher_id = ?
-           GROUP BY c.id
-           ORDER BY total DESC
-           LIMIT 10";
+    try {
+        $sql = $has_teacher_col
+            ? "SELECT c.class_name, COUNT(m.id) AS total FROM marks m INNER JOIN classes c ON c.id = m.class_id WHERE m.school_id = ? AND m.teacher_id = ? GROUP BY c.id ORDER BY total DESC LIMIT 10"
+            : "SELECT c.class_name, COUNT(m.id) AS total FROM marks m INNER JOIN classes c ON c.id = m.class_id WHERE m.school_id = ? AND c.class_teacher_id = ? GROUP BY c.id ORDER BY total DESC LIMIT 10";
 
-    $q = mysqli_prepare($conn, $sql);
-    if ($q) {
-        mysqli_stmt_bind_param($q, "ii", $school_id, $teacher_id);
-        mysqli_stmt_execute($q);
-        $res = mysqli_stmt_get_result($q);
-        while ($r = mysqli_fetch_assoc($res)) {
-            $marks_chart_labels[] = $r['class_name'];
-            $marks_chart_values[] = (int)$r['total'];
+        $q = mysqli_prepare($conn, $sql);
+        if ($q) {
+            mysqli_stmt_bind_param($q, "ii", $school_id, $teacher_id);
+            mysqli_stmt_execute($q);
+            $res = mysqli_stmt_get_result($q);
+            while ($r = mysqli_fetch_assoc($res)) {
+                $marks_chart_labels[] = $r['class_name'];
+                $marks_chart_values[] = (int)$r['total'];
+            }
+            mysqli_stmt_close($q);
         }
-        mysqli_stmt_close($q);
-    }
+    } catch (Throwable $e) {}
 }
 
 /*
@@ -359,46 +350,36 @@ if ($has_marks && col_exists($conn, 'marks', 'class_id')) {
 | AVERAGES / PERCENTAGES
 |--------------------------------------------------------------------------
 */
-$avg_students_per_class = $my_classes_count > 0
-    ? round($my_students_count / $my_classes_count, 1)
-    : 0;
-
-$attendance_completeness = ($my_students_count > 0)
-    ? min(100, round(($attendance_total / max(1, $my_students_count * 30)) * 100, 1))
-    : 0;
-
-$marks_completeness = ($my_students_count > 0)
-    ? min(100, round(($marks_total / max(1, $my_students_count * 3)) * 100, 1))
-    : 0;
-
-$present_rate = $att_total_period > 0
-    ? round(($att_mix['present'] / $att_total_period) * 100, 1)
-    : 0;
+$avg_students_per_class = $my_classes_count > 0 ? round($my_students_count / $my_classes_count, 1) : 0;
+$attendance_completeness = ($my_students_count > 0) ? min(100, round(($attendance_total / max(1, $my_students_count * 30)) * 100, 1)) : 0;
+$marks_completeness = ($my_students_count > 0) ? min(100, round(($marks_total / max(1, $my_students_count * 3)) * 100, 1)) : 0;
+$present_rate = $att_total_period > 0 ? round(($att_mix['present'] / $att_total_period) * 100, 1) : 0;
 
 /*
 |--------------------------------------------------------------------------
 | PER-CLASS BREAKDOWN TABLE
 |--------------------------------------------------------------------------
-| One row per class the teacher manages, with students / attendance / marks.
 */
 $class_table = [];
 if (!empty($my_classes_count)) {
-    $q = mysqli_prepare($conn, "
-        SELECT c.id, c.class_name, c.level,
-               (SELECT COUNT(*) FROM students s WHERE s.class_id = c.id) AS student_count,
-               (SELECT COUNT(*) FROM attendance a WHERE a.class_id = c.id) AS attendance_count,
-               (SELECT COUNT(*) FROM marks m      WHERE m.class_id = c.id) AS marks_count
-        FROM classes c
-        WHERE c.school_id = ? AND c.class_teacher_id = ?
-        ORDER BY c.class_name ASC
-    ");
-    if ($q) {
-        mysqli_stmt_bind_param($q, "ii", $school_id, $teacher_id);
-        mysqli_stmt_execute($q);
-        $res = mysqli_stmt_get_result($q);
-        while ($r = mysqli_fetch_assoc($res)) $class_table[] = $r;
-        mysqli_stmt_close($q);
-    }
+    try {
+        $q = mysqli_prepare($conn, "
+            SELECT c.id, c.class_name, c.level,
+                   (SELECT COUNT(*) FROM students s WHERE s.class_id = c.id) AS student_count,
+                   (SELECT COUNT(*) FROM attendance a WHERE a.class_id = c.id) AS attendance_count,
+                   (SELECT COUNT(*) FROM marks m      WHERE m.class_id = c.id) AS marks_count
+            FROM classes c
+            WHERE c.school_id = ? AND c.class_teacher_id = ?
+            ORDER BY c.class_name ASC
+        ");
+        if ($q) {
+            mysqli_stmt_bind_param($q, "ii", $school_id, $teacher_id);
+            mysqli_stmt_execute($q);
+            $res = mysqli_stmt_get_result($q);
+            while ($r = mysqli_fetch_assoc($res)) $class_table[] = $r;
+            mysqli_stmt_close($q);
+        }
+    } catch (Throwable $e) {}
 }
 ?>
 <!DOCTYPE html>
@@ -586,7 +567,9 @@ if (!empty($my_classes_count)) {
             <a href="teacher-announcements.php" class="nav-item"><i class="fas fa-bullhorn nav-icon"></i> Announcements</a>
             <a href="teacher-events.php" class="nav-item"><i class="fas fa-calendar-alt nav-icon"></i> Events</a>
             <div class="nav-section-title">System</div>
-            <a href="teacher-reports.php" class="nav-item active"><i class="fas fa-chart-line nav-icon"></i> Reports</a>
+
+            <a href="teacher-reports.php" class="nav-item"><i class="fas fa-chart-line nav-icon"></i>Reports</a>
+            <a href="teacher-academic-reports.php" class="nav-item"><i class="fas fa-file-alt nav-icon"></i> Academic Reports</a>
             <a href="teacher-settings.php" class="nav-item"><i class="fas fa-cog nav-icon"></i> Settings</a>
         </nav>
         <div class="sidebar-profile">

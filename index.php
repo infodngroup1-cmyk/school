@@ -533,16 +533,16 @@ $greeting = "Good " . ($hour < 12 ? "Morning" : ($hour < 17 ? "Afternoon" : "Eve
             letter-spacing: 0.5px;
         }
 
-        /* ===== Role Section ===== */
+        /* ===== Role Section (Compact Feature-Card Size) ===== */
         .role-section {
-            padding: 100px 6%;
+            padding: 88px 6%;
             background: var(--bg-section);
             transition: background 0.4s ease;
         }
 
         .section-title {
             text-align: center;
-            margin-bottom: 55px;
+            margin-bottom: 50px;
         }
 
         .section-title h2 {
@@ -566,125 +566,82 @@ $greeting = "Good " . ($hour < 12 ? "Morning" : ($hour < 17 ? "Afternoon" : "Eve
             max-width: 1200px;
             margin: auto;
             display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 28px;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 20px;
         }
 
         .role-card {
             background: var(--bg-card);
             border: 1px solid var(--border-color);
             border-radius: var(--radius-lg);
-            padding: 40px 32px;
-            transition: var(--transition);
-            position: relative;
-            overflow: hidden;
+            padding: 28px 20px;
+            text-align: center;
             text-decoration: none;
             color: var(--text-primary);
+            transition: var(--transition);
             display: flex;
             flex-direction: column;
             align-items: center;
-            text-align: center;
         }
-
-        .role-card::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            height: 4px;
-            border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-            opacity: 0;
-            transition: opacity 0.3s ease;
-        }
-
-        .admin-card::before { background: linear-gradient(90deg, #2563eb, #3b82f6); }
-        .teacher-card::before { background: linear-gradient(90deg, #10b981, #34d399); }
-        .parent-card::before { background: linear-gradient(90deg, #0ea5e9, #38bdf8); }
 
         .role-card:hover {
-            transform: translateY(-6px);
-            box-shadow: var(--shadow-lg);
-            border-color: var(--border-hover);
+            transform: translateY(-5px);
+            box-shadow: var(--shadow-md);
+            border-color: var(--primary);
         }
 
-        .role-card:hover::before {
-            opacity: 1;
-        }
-
-        .card-icon-container {
-            position: relative;
-            margin-bottom: 24px;
-        }
-
-        .card-icon {
-            width: 80px;
-            height: 80px;
-            border-radius: 50%;
+        .role-icon {
+            width: 60px;
+            height: 60px;
+            border-radius: var(--radius-md);
+            background: var(--primary-light);
+            color: var(--primary);
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 2rem;
-            color: #ffffff;
-            position: relative;
-            z-index: 2;
-            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+            font-size: 1.5rem;
+            margin: 0 auto 18px;
             transition: var(--transition);
         }
 
-        .admin-card .card-icon { background: linear-gradient(135deg, #2563eb, #3b82f6); }
-        .teacher-card .card-icon { background: linear-gradient(135deg, #10b981, #34d399); }
-        .parent-card .card-icon { background: linear-gradient(135deg, #0ea5e9, #38bdf8); }
-
-        .role-card:hover .card-icon {
-            transform: scale(1.1) rotate(-5deg);
+        [data-theme="dark"] .role-icon {
+            background: rgba(59, 130, 246, 0.15);
         }
 
-        .card-icon::after {
-            content: '';
-            position: absolute;
-            width: 100px;
-            height: 100px;
-            border-radius: 50%;
-            background: inherit;
-            opacity: 0.15;
-            z-index: 1;
+        .role-card:hover .role-icon {
+            background: var(--primary);
+            color: #ffffff;
+            transform: scale(1.1);
         }
 
-        .role-card h3 {
+        .role-card h4 {
             font-family: 'Poppins', sans-serif;
-            font-size: 1.5rem;
-            font-weight: 700;
-            margin-bottom: 14px;
+            font-size: 1.05rem;
+            font-weight: 600;
+            margin-bottom: 10px;
             color: var(--text-primary);
         }
 
         .role-card p {
-            font-size: 15px;
-            line-height: 1.7;
+            font-size: 13.5px;
             color: var(--text-muted);
-            margin-bottom: 24px;
+            line-height: 1.6;
+            margin-bottom: 16px;
             flex-grow: 1;
         }
 
-        .card-button {
+        .role-action {
             display: inline-flex;
             align-items: center;
-            gap: 8px;
-            background: var(--primary);
-            color: #ffffff;
-            padding: 12px 24px;
-            border-radius: 50px;
+            gap: 6px;
+            font-size: 13.5px;
             font-weight: 600;
-            font-size: 15px;
+            color: var(--primary);
             transition: var(--transition);
-            margin-top: auto;
         }
 
-        .role-card:hover .card-button {
-            background: var(--primary-dark);
-            transform: translateY(-2px);
-            box-shadow: 0 5px 15px rgba(37, 99, 235, 0.3);
+        .role-card:hover .role-action {
+            gap: 10px;
         }
 
         /* ===== Features Section ===== */
@@ -1013,6 +970,7 @@ $greeting = "Good " . ($hour < 12 ? "Morning" : ($hour < 17 ? "Afternoon" : "Eve
 
         /* ===== Responsive ===== */
         @media (max-width: 1200px) {
+            .role-grid { grid-template-columns: repeat(3, 1fr); }
             .nav-datetime .dt-item .dt-date-text { display: none; }
             .nav-datetime .dt-divider { display: none; }
             .footer-grid { grid-template-columns: 1.2fr 1fr 1fr; gap: 40px; }
@@ -1021,8 +979,8 @@ $greeting = "Good " . ($hour < 12 ? "Morning" : ($hour < 17 ? "Afternoon" : "Eve
 
         @media (max-width: 1024px) {
             .hero-text h1 { font-size: 46px; }
-            .role-grid { grid-template-columns: repeat(2, 1fr); }
             .features-grid { grid-template-columns: repeat(2, 1fr); }
+            .role-grid { grid-template-columns: repeat(2, 1fr); }
             .nav-datetime { font-size: 12px; padding: 6px 12px; gap: 8px; }
             .footer-grid { grid-template-columns: 1fr 1fr; gap: 36px; }
             .footer-col.social-col { grid-column: auto; }
@@ -1070,8 +1028,10 @@ $greeting = "Good " . ($hour < 12 ? "Morning" : ($hour < 17 ? "Afternoon" : "Eve
             .hero-text p { font-size: 16px; }
             .logo-card { width: 250px; height: 250px; padding: 35px; }
             .btn { padding: 13px 22px; font-size: 15px; }
-            .role-card { padding: 32px 24px; }
-            .card-icon { width: 70px; height: 70px; font-size: 1.7rem; }
+            .role-card,
+            .feature-item { padding: 28px 20px; }
+            .role-icon,
+            .feature-icon { width: 60px; height: 60px; font-size: 1.5rem; }
         }
     </style>
 </head>
@@ -1086,11 +1046,9 @@ $greeting = "Good " . ($hour < 12 ? "Morning" : ($hour < 17 ? "Afternoon" : "Eve
         </a>
 
         <div class="nav-links">
-            <!-- <a href="admin-login.php"> System Admin</a> -->
             <a href="#roles">Roles</a>
             <a href="#features">Features</a>
             <a href="online-registration.php">Online Services</a>
-            <!-- <a href="about.php">About</a> -->
 
             <!-- Date & Time in Nav -->
             <div class="nav-datetime">
@@ -1123,11 +1081,11 @@ $greeting = "Good " . ($hour < 12 ? "Morning" : ($hour < 17 ? "Afternoon" : "Eve
                 </div>
                 <h1 class="animate-fade-up" style="animation-delay: 0.1s;">
                     Building a Bridge Between
-                    <span>School & Family</span>
+                    <span>School &amp; Family</span>
                 </h1>
                 <p class="animate-fade-up" style="animation-delay: 0.2s;">
                     Educ Bridge is a unified education management system designed to connect
-                    parents, schools, administrators, and teachers through one simple platform.
+                    students, parents, schools, administrators, and teachers through one simple platform.
                 </p>
                 <div class="hero-buttons animate-fade-up" style="animation-delay: 0.3s;">
                     <a href="#roles" class="btn primary-btn">
@@ -1140,7 +1098,7 @@ $greeting = "Good " . ($hour < 12 ? "Morning" : ($hour < 17 ? "Afternoon" : "Eve
 
                 <div class="stats-container animate-fade-up" style="animation-delay: 0.4s;">
                     <div class="stat-card">
-                        <div class="stat-number">3+</div>
+                        <div class="stat-number">5</div>
                         <div class="stat-label">User Roles</div>
                     </div>
                     <div class="stat-card">
@@ -1170,31 +1128,39 @@ $greeting = "Good " . ($hour < 12 ? "Morning" : ($hour < 17 ? "Afternoon" : "Eve
         </div>
 
         <div class="role-grid">
-            <a href="school-login.php" class="role-card admin-card reveal">
-                <div class="card-icon-container">
-                    <div class="card-icon"><i class="fas fa-user-shield"></i></div>
-                </div>
-                <h3> School Administrator</h3>
-                <p>Full system control including user management, course configuration, system monitoring, and comprehensive reporting capabilities.</p>
-                <span class="card-button">Enter <i class="fas fa-arrow-right"></i></span>
+            <a href="school-login.php" class="role-card reveal">
+                <div class="role-icon"><i class="fas fa-user-shield"></i></div>
+                <h4>School Admin</h4>
+                <p>Manage users, courses, system settings, and school reports.</p>
+                <span class="role-action">Login <i class="fas fa-arrow-right"></i></span>
             </a>
 
-            <a href="teacher-login.php" class="role-card teacher-card reveal" style="transition-delay: 0.1s;">
-                <div class="card-icon-container">
-                    <div class="card-icon"><i class="fas fa-chalkboard-teacher"></i></div>
-                </div>
-                <h3>Teacher</h3>
-                <p>Manage lessons, record student performance, track attendance, and communicate with parents through an intuitive dashboard.</p>
-                <span class="card-button">Enter <i class="fas fa-arrow-right"></i></span>
+            <a href="teacher-login.php" class="role-card reveal" style="transition-delay: 0.05s;">
+                <div class="role-icon"><i class="fas fa-chalkboard-teacher"></i></div>
+                <h4>Teacher</h4>
+                <p>Manage lessons, student marks, attendance, and updates.</p>
+                <span class="role-action">Login <i class="fas fa-arrow-right"></i></span>
             </a>
 
-            <a href="parent-login.php" class="role-card parent-card reveal" style="transition-delay: 0.2s;">
-                <div class="card-icon-container">
-                    <div class="card-icon"><i class="fas fa-user-friends"></i></div>
-                </div>
-                <h3>Parent</h3>
-                <p>Monitor your child's academic progress, receive real-time updates, communicate with teachers, and access school announcements.</p>
-                <span class="card-button">Enter <i class="fas fa-arrow-right"></i></span>
+            <a href="parent-login.php" class="role-card reveal" style="transition-delay: 0.1s;">
+                <div class="role-icon"><i class="fas fa-user-friends"></i></div>
+                <h4>Parent</h4>
+                <p>Track child progress, updates, and school announcements.</p>
+                <span class="role-action">Login <i class="fas fa-arrow-right"></i></span>
+            </a>
+
+            <a href="student-login.php" class="role-card reveal" style="transition-delay: 0.15s;">
+                <div class="role-icon"><i class="fas fa-user-graduate"></i></div>
+                <h4>Student</h4>
+                <p>View enrolled class, subjects, marks, and announcements.</p>
+                <span class="role-action">Login <i class="fas fa-arrow-right"></i></span>
+            </a>
+
+            <a href="account-holder-login.php" class="role-card reveal" style="transition-delay: 0.2s;">
+                <div class="role-icon"><i class="fas fa-user-tie"></i></div>
+                <h4>School Staff</h4>
+                <p>Sign in with your credentials and role to access your dashboard.</p>
+                <span class="role-action">Login <i class="fas fa-arrow-right"></i></span>
             </a>
         </div>
     </section>
@@ -1239,7 +1205,7 @@ $greeting = "Good " . ($hour < 12 ? "Morning" : ($hour < 17 ? "Afternoon" : "Eve
             </div>
             <p class="reveal">
                 Educ Bridge was created with a simple mission: to make school communication
-                easier, faster, and more effective for everyone involved. By bringing parents,
+                easier, faster, and more effective for everyone involved. By bringing students, parents,
                 teachers, and school administrators onto one platform, we help build stronger
                 partnerships that support student success.
             </p>
@@ -1253,16 +1219,15 @@ $greeting = "Good " . ($hour < 12 ? "Morning" : ($hour < 17 ? "Afternoon" : "Eve
 
                 <!-- Column 1: Quick Links (Internal) -->
                 <div class="footer-col">
-                <h4>Quick Links</h4>
-                <ul class="footer-links-list">
-                    <li><a href="index.php"><i class="fas fa-chevron-right"></i> Home</a></li>
-                    <li><a href="index.php#roles"><i class="fas fa-chevron-right"></i> Login</a></li>
-                    <li><a href="index.php#features"><i class="fas fa-chevron-right"></i> System Features</a></li>
-                    <li><a href="about.php"><i class="fas fa-chevron-right"></i> About Us</a></li>
-                    
-                    <li><a href="contact.php"><i class="fas fa-chevron-right"></i> Contact Us</a></li>
-                </ul>
-            </div>
+                    <h4>Quick Links</h4>
+                    <ul class="footer-links-list">
+                        <li><a href="index.php"><i class="fas fa-chevron-right"></i> Home</a></li>
+                        <li><a href="index.php#roles"><i class="fas fa-chevron-right"></i> Login</a></li>
+                        <li><a href="index.php#features"><i class="fas fa-chevron-right"></i> System Features</a></li>
+                        <li><a href="about.php"><i class="fas fa-chevron-right"></i> About Us</a></li>
+                        <li><a href="contact.php"><i class="fas fa-chevron-right"></i> Contact Us</a></li>
+                    </ul>
+                </div>
 
                 <!-- Column 2: Our Partners (NESA & REB) -->
                 <div class="footer-col">
@@ -1339,11 +1304,8 @@ $greeting = "Good " . ($hour < 12 ? "Morning" : ($hour < 17 ? "Afternoon" : "Eve
                 </div>
 
                 <div class="footer-bottom-links">
-                    
                     <a href="privacy.php">Privacy Policy</a>
                     <a href="terms.php">Terms &amp; Conditions</a>
-                    <!-- <a href="contact.php">Contact</a>
-                    <a href="about.php">About</a> -->
                 </div>
 
                 <div class="footer-copyright">

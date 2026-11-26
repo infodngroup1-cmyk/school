@@ -505,7 +505,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'login
                 <div class="form-group">
                     <label for="identifier">Email or Phone Number <span class="required">*</span></label>
                     <div class="input-icon">
-                        <i class="fas fa-user"></i>
+                        <i class="fas "></i>
                         <input type="text" id="identifier" name="identifier"
                                placeholder="school@example.com or 07XX XXX XXX"
                                required autofocus
@@ -516,7 +516,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'login
                 <div class="form-group">
                     <label for="password">Password <span class="required">*</span></label>
                     <div class="input-icon">
-                        <i class="fas fa-lock"></i>
+                        <i class="fas "></i>
                         <input type="password" id="password" name="password"
                                placeholder="Enter your password"
                                required style="padding-right:42px;">
@@ -547,7 +547,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'login
     </div>
 
     <div class="foot">
-        Are you system admin? <a href="admin-login.php">Admin sign in</a>
+        <a href="index.php"> <i class="fas fa-arrow-left"></i>  Back To Home</a>
     </div>
     <div class="foot-secondary">
         Need help? <a href="mailto:info.dngroup1@gmail.com">Contact support</a>

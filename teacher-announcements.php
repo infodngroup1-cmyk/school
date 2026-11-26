@@ -421,6 +421,7 @@ if ($cres) { while ($c = mysqli_fetch_assoc($cres)) $class_lookup[(int)$c['id']]
             <a href="teacher-events.php" class="nav-item"><i class="fas fa-calendar-alt nav-icon"></i> Events</a>
             <div class="nav-section-title">System</div>
             <a href="teacher-reports.php" class="nav-item"><i class="fas fa-chart-line nav-icon"></i> Reports</a>
+            <a href="teacher-academic-reports.php" class="nav-item"><i class="fas fa-file-alt nav-icon"></i> Academic Reports</a>
             <a href="teacher-settings.php" class="nav-item"><i class="fas fa-cog nav-icon"></i> Settings</a>
         </nav>
         <div class="sidebar-profile">

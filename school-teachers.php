@@ -30,7 +30,7 @@ $short_school = mb_strimwidth($school_name, 0, 24, '…');
 
 /*
 |--------------------------------------------------------------------------
-| AUTO-CREATE / MIGRATE teachers TABLE
+| AUTO-CREATE / MIGRATE teachers TABLE (SAFE VERSION)
 |--------------------------------------------------------------------------
 */
 mysqli_query($conn, "
@@ -57,8 +57,18 @@ CREATE TABLE IF NOT EXISTS teachers (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 ");
 
-@mysqli_query($conn, "ALTER TABLE teachers ADD COLUMN id_number VARCHAR(30) DEFAULT NULL AFTER phone");
-@mysqli_query($conn, "ALTER TABLE teachers ADD COLUMN bank_type VARCHAR(120) DEFAULT NULL AFTER sex");
+// Safely check and add missing columns to prevent fatal errors
+function safe_add_column($conn, $table, $column, $definition) {
+    $check = @mysqli_query($conn, "SHOW COLUMNS FROM `$table` LIKE '$column'");
+    if ($check && mysqli_num_rows($check) === 0) {
+        @mysqli_query($conn, "ALTER TABLE `$table` ADD COLUMN `$column` $definition");
+    }
+}
+
+safe_add_column($conn, 'teachers', 'id_number', "VARCHAR(30) DEFAULT NULL AFTER phone");
+safe_add_column($conn, 'teachers', 'bank_type', "VARCHAR(120) DEFAULT NULL AFTER sex");
+
+// Ensure teaching_level is large enough
 @mysqli_query($conn, "ALTER TABLE teachers MODIFY teaching_level VARCHAR(120) NOT NULL");
 
 /*
@@ -93,9 +103,8 @@ if (isset($_GET['error']) && ($_GET['added'] ?? '') !== '1') {
 |--------------------------------------------------------------------------
 | FETCH SCHOOL'S ACTIVE ACADEMIC LEVELS
 |--------------------------------------------------------------------------
-| These drive the stats, filters, and level badges.
 */
-$active_levels = []; // enum_value => ['key'=>..., 'label'=>...]
+$active_levels = [];
 
 $lvl_stmt = mysqli_prepare($conn, "
     SELECT level_key, level_name
@@ -121,9 +130,9 @@ $LEVEL_KEY_TO_ENUM = [
 ];
 
 /* Dynamic list of valid ENUM values the school has activated */
-$valid_level_enums = [];  // e.g. ['Nursery','Primary','O_Level','A_Level']
-$level_map         = [];  // ENUM value => pretty label
-$level_key_by_enum = [];  // ENUM value => level_key ('nursery', ...)
+$valid_level_enums = [];
+$level_map         = [];
+$level_key_by_enum = [];
 
 foreach ($active_levels as $key => $label_in) {
     $enum_val = $LEVEL_KEY_TO_ENUM[$key] ?? null;
@@ -165,7 +174,7 @@ if (in_array($level, $valid_level_enums, true)) {
     $where[] = "FIND_IN_SET(?, teaching_level)";
     $params[] = $level; $types .= "s";
 } else {
-    $level = ''; // invalid filter
+    $level = '';
 }
 if (in_array($diploma, ['A2','A1','A0','Masters','PhD','Professor'], true)) {
     $where[] = "diploma = ?"; $params[] = $diploma; $types .= "s";
@@ -220,6 +229,18 @@ if ($list_stmt) {
 | STATS
 |--------------------------------------------------------------------------
 */
+
+function resolve_teacher_avatar_path($raw_avatar) {
+    if (empty($raw_avatar)) return null;
+    $clean = ltrim(str_replace('\\', '/', trim((string)$raw_avatar)), '/');
+    if ($clean === '' || strpos($clean, '..') !== false) return null;
+    $full = __DIR__ . '/' . $clean;
+    if (is_file($full)) {
+        return $clean;
+    }
+    return null;
+}
+
 function stat_count($conn, $school_id, $field = null, $value = null) {
     if ($field === null) {
         $stmt = mysqli_prepare($conn, "SELECT COUNT(*) AS total FROM teachers WHERE school_id = ?");
@@ -896,6 +917,15 @@ $has_filters = ($q !== '' || $level !== '' || $diploma !== '' || $sex !== '' || 
             opacity: 0.5; cursor: not-allowed;
         }
 
+
+        .t-avatar img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            border-radius: 50%;
+            display: block;
+        }
+
         .overlay {
             display: none; position: fixed; inset: 0;
             background: rgba(15,23,42,0.5); z-index: 90;
@@ -972,6 +1002,7 @@ $has_filters = ($q !== '' || $level !== '' || $diploma !== '' || $sex !== '' || 
 
             <div class="nav-section-title">System</div>
             <a href="school-reports.php" class="nav-item active"><i class="fas fa-chart-line nav-icon"></i> Reports</a>
+            <a href="academic-reports.php" class="nav-item"><i class="fas fa-file-alt nav-icon"></i> Academic Reports</a>
             <a href="school-settings.php" class="nav-item">
                 <i class="fas fa-cog nav-icon"></i> Settings
             </a>
@@ -1049,6 +1080,10 @@ $has_filters = ($q !== '' || $level !== '' || $diploma !== '' || $sex !== '' || 
 
                     <a href="school-add-teacher.php" class="btn primary">
                         <i class="fas fa-plus"></i> Add New Teacher
+                    </a>
+
+                    <a href="manage-employee-card.php" class="btn" style="border-color:rgba(37,99,235,0.4);color:var(--primary);">
+                        <i class="fas fa-id-card"></i> Manage Employee Card
                     </a>
                 </div>
             </div>
@@ -1247,7 +1282,13 @@ $has_filters = ($q !== '' || $level !== '' || $diploma !== '' || $sex !== '' || 
                                         }
                                         if ($t_init === "") $t_init = "T";
 
+                                        $t_avatar_path = resolve_teacher_avatar_path($t['avatar'] ?? '');
+
                                         $t_levels = array_filter(array_map('trim', explode(',', (string) $t['teaching_level'])));
+                                        $t_level_labels = [];
+                                        foreach ($t_levels as $lv) {
+                                            $t_level_labels[] = $level_map[$lv] ?? $lv;
+                                        }
 
                                         $diploma_class = [
                                             'A2' => 'blue', 'A1' => 'blue', 'A0' => 'purple',
@@ -1257,7 +1298,13 @@ $has_filters = ($q !== '' || $level !== '' || $diploma !== '' || $sex !== '' || 
                                     <tr>
                                         <td>
                                             <div class="t-name">
-                                                <div class="t-avatar"><?= htmlspecialchars($t_init); ?></div>
+                                                <div class="t-avatar">
+                                                    <?php if ($t_avatar_path): ?>
+                                                        <img src="<?= htmlspecialchars($t_avatar_path); ?>" alt="<?= htmlspecialchars($t['name']); ?>">
+                                                    <?php else: ?>
+                                                        <?= htmlspecialchars($t_init); ?>
+                                                    <?php endif; ?>
+                                                </div>
                                                 <div class="t-name-info">
                                                     <div class="n"><?= htmlspecialchars($t['name']); ?></div>
                                                     <div class="s">Joined <?= date('M j, Y', strtotime($t['created_at'])); ?></div>
@@ -1324,6 +1371,9 @@ $has_filters = ($q !== '' || $level !== '' || $diploma !== '' || $sex !== '' || 
                                                 </a>
                                                 <a href="school-view-teacher.php?id=<?= (int)$t['id']; ?>">
                                                     <i class="fas fa-eye"></i> View
+                                                </a>
+                                                <a href="manage-employee-card.php?teacher_id=<?= (int)$t['id']; ?>&print=1">
+                                                    <i class="fas fa-id-card"></i> Manage / Print Card
                                                 </a>
                                                 <div class="divider"></div>
                                                 <a href="school-delete-teacher.php?id=<?= (int)$t['id']; ?>"
@@ -1529,6 +1579,7 @@ $has_filters = ($q !== '' || $level !== '' || $diploma !== '' || $sex !== '' || 
         });
     })();
 </script>
+
 
 </body>
 </html>

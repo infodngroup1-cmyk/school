@@ -233,7 +233,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'creat
                                         $smtp_host       = "smtp.gmail.com";
                                         $smtp_port       = 587;
                                         $smtp_username   = "info.dngroup1@gmail.com";
-                                        $smtp_password   = "rsxm dxju dnvp yleu";
+                                        $smtp_password   = "onbn hyni xjad cnmi";
                                         $smtp_from_email = "info.dngroup1@gmail.com";
                                         $smtp_from_name  = "Educ Bridge";
 
@@ -826,7 +826,7 @@ if ($step === 2 && empty($school)) {
                     <div class="form-group">
                         <label for="school_code">School Code <span class="required">*</span></label>
                         <div class="input-icon">
-                            <i class="fas fa-fingerprint"></i>
+                            <i class="fas"></i>
                             <input type="text" id="school_code" name="school_code"
                                    placeholder="e.g. GS-00001"
                                    maxlength="50" required

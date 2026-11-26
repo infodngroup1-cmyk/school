@@ -315,8 +315,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'login
         </div>
 
     </div>
-
-    <div class="foot">Are you a school? <a href="school-login.php">School sign in</a></div>
+  
+    <div class="foot"> <a href="index.php"> <i class="fas fa-arrow-left"></i>  Back To Home</a></div>
     <div class="foot-secondary">Need help? <a href="mailto:info.dngroup1@gmail.com">Contact support</a></div>
 
 </div>

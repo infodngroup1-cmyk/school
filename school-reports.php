@@ -337,20 +337,45 @@ if (table_exists($conn, 'teachers') && col_exists($conn, 'teachers', 'created_at
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Reports | Educ Bridge</title>
 <link rel="icon" type="image/png" href="logo.png">
+
+<!-- Apply saved theme BEFORE page paints (prevents flash) -->
+<script>
+    (function () {
+        try {
+            var t = localStorage.getItem('educbridge-theme') || 'light';
+            document.documentElement.setAttribute('data-theme', t);
+        } catch (e) {}
+    })();
+</script>
+
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <style>
+    /* ============ LIGHT THEME ============ */
     :root{
         --primary:#2563eb;--primary-dark:#1d4ed8;--primary-light:#dbeafe;
         --success:#10b981;--success-light:rgba(16,185,129,.1);
         --warning:#f59e0b;--warning-light:rgba(245,158,11,.12);
         --danger:#ef4444;--danger-light:rgba(239,68,68,.1);
         --info:#0ea5e9;
-        --sidebar-bg:#0f172a;--sidebar-hover:rgba(255,255,255,.06);--sidebar-active:rgba(37,99,235,.22);
-        --sidebar-text:#cbd5e1;--sidebar-text-active:#fff;--sidebar-border:rgba(255,255,255,.08);
-        --sidebar-title:#64748b;--sidebar-badge-bg:rgba(37,99,235,.25);--sidebar-badge-fg:#93c5fd;
+
+        /* Sidebar (light) */
+        --sidebar-bg:#ffffff;
+        --sidebar-hover:#f1f5f9;
+        --sidebar-active:#dbeafe;
+        --sidebar-text:#475569;
+        --sidebar-text-hover:#0f172a;
+        --sidebar-text-active:#1d4ed8;
+        --sidebar-border:#e2e8f0;
+        --sidebar-title:#94a3b8;
+        --sidebar-brand:#0f172a;
+        --sidebar-muted:#64748b;
+        --sidebar-badge-bg:#dbeafe;
+        --sidebar-badge-fg:#1d4ed8;
+        --sidebar-icon-active:#2563eb;
+
         --bg-body:#f8fafc;--bg-card:#fff;--bg-alt:#f1f5f9;
         --text-primary:#0f172a;--text-secondary:#475569;--text-muted:#64748b;
         --border-color:#e2e8f0;
@@ -358,51 +383,69 @@ if (table_exists($conn, 'teachers') && col_exists($conn, 'teachers', 'created_at
         --shadow-sidebar:0 0 30px rgba(0,0,0,.05);
         --transition:all .3s cubic-bezier(.4,0,.2,1);
     }
+
+    /* ============ DARK THEME ============ */
     [data-theme="dark"]{
         --primary:#3b82f6;--primary-dark:#2563eb;--primary-light:#1e3a5f;
         --success:#34d399;--success-light:rgba(16,185,129,.15);
         --warning:#fbbf24;--warning-light:rgba(245,158,11,.18);
         --danger:#f87171;--danger-light:rgba(239,68,68,.15);
         --info:#38bdf8;
-        --sidebar-bg:#0b1120;--sidebar-hover:rgba(255,255,255,.06);--sidebar-active:rgba(59,130,246,.2);
-        --sidebar-text:#cbd5e1;--sidebar-text-active:#fff;--sidebar-border:rgba(255,255,255,.08);
-        --sidebar-title:#64748b;--sidebar-badge-bg:rgba(59,130,246,.25);--sidebar-badge-fg:#93c5fd;
+
+        /* Sidebar (dark) */
+        --sidebar-bg:#0b1120;
+        --sidebar-hover:rgba(255,255,255,.06);
+        --sidebar-active:rgba(59,130,246,.2);
+        --sidebar-text:#cbd5e1;
+        --sidebar-text-hover:#ffffff;
+        --sidebar-text-active:#ffffff;
+        --sidebar-border:rgba(255,255,255,.08);
+        --sidebar-title:#64748b;
+        --sidebar-brand:#ffffff;
+        --sidebar-muted:#94a3b8;
+        --sidebar-badge-bg:rgba(59,130,246,.25);
+        --sidebar-badge-fg:#93c5fd;
+        --sidebar-icon-active:#93c5fd;
+
         --bg-body:#0b1120;--bg-card:#1e293b;--bg-alt:#1a2332;
         --text-primary:#f1f5f9;--text-secondary:#cbd5e1;--text-muted:#94a3b8;
         --border-color:#334155;
         --shadow-md:0 4px 12px rgba(0,0,0,.4);--shadow-lg:0 20px 45px rgba(0,0,0,.5);
         --shadow-sidebar:0 0 30px rgba(0,0,0,.4);
     }
+
     *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
     body{font-family:'Inter',sans-serif;background:var(--bg-body);color:var(--text-primary);transition:background .4s ease,color .4s ease;overflow-x:hidden}
     .layout{display:flex;min-height:100vh}
 
-    .sidebar{width:260px;background:var(--sidebar-bg);color:var(--sidebar-text);display:flex;flex-direction:column;position:fixed;top:0;left:0;height:100vh;z-index:100;border-right:1px solid var(--sidebar-border);box-shadow:var(--shadow-sidebar)}
+    /* SIDEBAR */
+    .sidebar{width:260px;background:var(--sidebar-bg);color:var(--sidebar-text);display:flex;flex-direction:column;position:fixed;top:0;left:0;height:100vh;z-index:100;border-right:1px solid var(--sidebar-border);box-shadow:var(--shadow-sidebar);transition:background .4s ease,border-color .4s ease,color .4s ease}
     .sidebar-header{padding:22px 22px 18px;border-bottom:1px solid var(--sidebar-border);display:flex;align-items:center;gap:12px}
     .sidebar-header img{width:42px;height:42px;object-fit:contain;border-radius:50%;border:2px solid var(--sidebar-border);padding:2px;background:#fff}
-    .sidebar-brand{font-family:'Poppins',sans-serif;font-size:18px;font-weight:700;color:#fff;line-height:1.2}
+    .sidebar-brand{font-family:'Poppins',sans-serif;font-size:18px;font-weight:700;color:var(--sidebar-brand);line-height:1.2}
     .sidebar-brand span{color:var(--primary)}
-    .sidebar-brand small{display:block;font-size:11px;color:#94a3b8;letter-spacing:.4px;margin-top:2px;text-transform:uppercase}
+    .sidebar-brand small{display:block;font-size:11px;color:var(--sidebar-muted);letter-spacing:.4px;margin-top:2px;text-transform:uppercase}
     .sidebar-nav{flex:1;padding:18px 12px;overflow-y:auto}
     .nav-section-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--sidebar-title);padding:12px 14px 8px}
     .nav-item{display:flex;align-items:center;gap:12px;padding:11px 14px;color:var(--sidebar-text);text-decoration:none;font-size:14px;font-weight:500;border-radius:10px;margin-bottom:4px;transition:var(--transition);position:relative}
     .nav-item i.nav-icon{width:20px;text-align:center;font-size:15px}
-    .nav-item:hover{background:var(--sidebar-hover);color:#fff}
+    .nav-item:hover{background:var(--sidebar-hover);color:var(--sidebar-text-hover)}
     .nav-item:hover i.nav-icon{color:var(--primary)}
-    .nav-item.active{background:var(--sidebar-active);color:#fff}
-    .nav-item.active i.nav-icon{color:#93c5fd}
+    .nav-item.active{background:var(--sidebar-active);color:var(--sidebar-text-active)}
+    .nav-item.active i.nav-icon{color:var(--sidebar-icon-active)}
     .nav-item.active::before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:3px;background:var(--primary);border-radius:0 4px 4px 0}
     .nav-item .nav-badge{margin-left:auto;background:var(--sidebar-badge-bg);color:var(--sidebar-badge-fg);font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:50px;line-height:1.5}
     .sidebar-profile{border-top:1px solid var(--sidebar-border);padding:16px 18px;display:flex;align-items:center;gap:12px}
     .sidebar-avatar{width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#3b82f6,#8b5cf6);color:#fff;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;box-shadow:0 4px 12px rgba(59,130,246,.35)}
     .sidebar-profile-info{flex:1;min-width:0}
-    .sidebar-profile-info .p-name{font-size:13.5px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .sidebar-profile-info .p-role{font-size:11.5px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .sidebar-logout{width:34px;height:34px;border-radius:8px;background:var(--danger-light);color:var(--danger);display:flex;align-items:center;justify-content:center;text-decoration:none;font-size:13px;flex-shrink:0}
+    .sidebar-profile-info .p-name{font-size:13.5px;font-weight:600;color:var(--sidebar-brand);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .sidebar-profile-info .p-role{font-size:11.5px;color:var(--sidebar-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .sidebar-logout{width:34px;height:34px;border-radius:8px;background:var(--danger-light);color:var(--danger);display:flex;align-items:center;justify-content:center;text-decoration:none;font-size:13px;flex-shrink:0;transition:var(--transition)}
     .sidebar-logout:hover{background:var(--danger);color:#fff}
 
+    /* MAIN */
     .main{flex:1;margin-left:260px;min-height:100vh;display:flex;flex-direction:column}
-    .topbar{background:var(--bg-card);border-bottom:1px solid var(--border-color);padding:14px 28px;display:flex;align-items:center;justify-content:space-between;gap:16px;position:sticky;top:0;z-index:50}
+    .topbar{background:var(--bg-card);border-bottom:1px solid var(--border-color);padding:14px 28px;display:flex;align-items:center;justify-content:space-between;gap:16px;position:sticky;top:0;z-index:50;transition:background .4s ease,border-color .4s ease}
     .topbar-left{display:flex;align-items:center;gap:14px}
     .hamburger{display:none;width:40px;height:40px;border-radius:10px;border:1.5px solid var(--border-color);background:var(--bg-body);color:var(--text-secondary);align-items:center;justify-content:center;cursor:pointer;font-size:15px}
     .page-title{font-family:'Poppins',sans-serif;font-size:20px;font-weight:700;color:var(--text-primary);letter-spacing:-.4px}
@@ -440,7 +483,7 @@ if (table_exists($conn, 'teachers') && col_exists($conn, 'teachers', 'created_at
     .charts-grid.two{grid-template-columns:1fr 1fr}
     @media (max-width:1100px){.charts-grid,.charts-grid.two{grid-template-columns:1fr}}
 
-    .card{background:var(--bg-card);border:1px solid var(--border-color);border-radius:16px;overflow:hidden}
+    .card{background:var(--bg-card);border:1px solid var(--border-color);border-radius:16px;overflow:hidden;transition:background .4s ease,border-color .4s ease}
     .card-head{padding:18px 22px;border-bottom:1px solid var(--border-color);display:flex;align-items:center;gap:12px}
     .card-head h2{font-family:'Poppins',sans-serif;font-size:16px;font-weight:700;display:flex;align-items:center;gap:10px}
     .card-head h2 i{color:var(--primary)}
@@ -489,8 +532,18 @@ if (table_exists($conn, 'teachers') && col_exists($conn, 'teachers', 'created_at
     .overlay{display:none;position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:90;backdrop-filter:blur(2px)}
     .overlay.show{display:block}
 
-    @media (max-width:900px){.sidebar{transform:translateX(-100%);transition:transform .3s}.sidebar.open{transform:translateX(0)}.main{margin-left:0}.hamburger{display:flex}}
-    @media (max-width:600px){.content{padding:20px 16px}.topbar{padding:12px 16px}.page-title{font-size:17px}.page-head h1{font-size:18px}}
+    @media (max-width:900px){
+        .sidebar{transform:translateX(-100%);transition:transform .3s,background .4s ease}
+        .sidebar.open{transform:translateX(0)}
+        .main{margin-left:0}
+        .hamburger{display:flex}
+    }
+    @media (max-width:600px){
+        .content{padding:20px 16px}
+        .topbar{padding:12px 16px}
+        .page-title{font-size:17px}
+        .page-head h1{font-size:18px}
+    }
 </style>
 </head>
 <body>
@@ -519,6 +572,7 @@ if (table_exists($conn, 'teachers') && col_exists($conn, 'teachers', 'created_at
 
             <div class="nav-section-title">System</div>
             <a href="school-reports.php" class="nav-item active"><i class="fas fa-chart-line nav-icon"></i> Reports</a>
+            <a href="academic-reports.php" class="nav-item"><i class="fas fa-file-alt nav-icon"></i> Academic Reports</a>
             <a href="school-settings.php" class="nav-item"><i class="fas fa-cog nav-icon"></i> Settings</a>
         </nav>
         <div class="sidebar-profile">
@@ -745,7 +799,6 @@ if (table_exists($conn, 'teachers') && col_exists($conn, 'teachers', 'created_at
                                             foreach ($top_classes as $c):
                                                 $rankClass = $rank === 1 ? 'top1' : ($rank === 2 ? 'top2' : ($rank === 3 ? 'top3' : ''));
                                                 $pct = round(((int)$c['student_count'] / $max) * 100);
-                                                $lv_col = $level_colors[$c['level']] ?? 'gray';
                                         ?>
                                             <tr>
                                                 <td><span class="rank <?= $rankClass; ?>"><?= $rank; ?></span></td>
@@ -848,25 +901,33 @@ if (table_exists($conn, 'teachers') && col_exists($conn, 'teachers', 'created_at
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
-    /* THEME */
+    /* ---------- CHART STATE (declared first) ---------- */
+    let charts = {};
+
+    /* ---------- THEME ---------- */
     (function () {
         const html = document.documentElement;
-        const t = document.getElementById('themeToggle');
-        const i = t.querySelector('i');
-        function apply(theme) {
+        const btn  = document.getElementById('themeToggle');
+        const icon = btn.querySelector('i');
+
+        function apply(theme, rebuild) {
             html.setAttribute('data-theme', theme);
-            localStorage.setItem('educbridge-theme', theme);
-            if (theme === 'dark') { i.classList.remove('fa-moon'); i.classList.add('fa-sun'); }
-            else { i.classList.remove('fa-sun'); i.classList.add('fa-moon'); }
-            setTimeout(rebuildCharts, 30);
+            try { localStorage.setItem('educbridge-theme', theme); } catch (e) {}
+            icon.classList.toggle('fa-moon', theme === 'light');
+            icon.classList.toggle('fa-sun',  theme === 'dark');
+            if (rebuild) setTimeout(rebuildCharts, 30);
         }
-        apply(localStorage.getItem('educbridge-theme') || 'light');
-        t.addEventListener('click', function () {
-            apply(html.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
+
+        let saved = 'light';
+        try { saved = localStorage.getItem('educbridge-theme') || 'light'; } catch (e) {}
+        apply(saved, false);   // charts are built once at the bottom
+
+        btn.addEventListener('click', function () {
+            apply(html.getAttribute('data-theme') === 'light' ? 'dark' : 'light', true);
         });
     })();
 
-    /* SIDEBAR */
+    /* ---------- MOBILE SIDEBAR ---------- */
     (function () {
         const h = document.getElementById('hamburger');
         const s = document.getElementById('sidebar');
@@ -881,7 +942,7 @@ if (table_exists($conn, 'teachers') && col_exists($conn, 'teachers', 'created_at
         });
     })();
 
-    /* DATA */
+    /* ---------- DATA ---------- */
     const DATA = {
         months:           <?= json_encode($labels_month); ?>,
         studentsTrend:    <?= json_encode($students_by_month); ?>,
@@ -903,22 +964,21 @@ if (table_exists($conn, 'teachers') && col_exists($conn, 'teachers', 'created_at
         }
     };
 
-    let charts = {};
-
     function themeColors() {
         const dark = document.documentElement.getAttribute('data-theme') === 'dark';
         return {
             text: dark ? '#cbd5e1' : '#475569',
             grid: dark ? 'rgba(148,163,184,0.12)' : 'rgba(15,23,42,0.06)',
             tooltipBg: dark ? '#1e293b' : '#ffffff',
-            tooltipFg: dark ? '#f1f5f9' : '#0f172a',
+            tooltipFg: dark ? '#f1f5f9' : '#0f172a'
         };
     }
     function destroyAll() {
-        Object.values(charts).forEach(c => { try { c.destroy(); } catch(e){} });
+        Object.values(charts).forEach(c => { try { c.destroy(); } catch (e) {} });
         charts = {};
     }
     function buildCharts() {
+        if (typeof Chart === 'undefined') return;
         const C = themeColors();
         const tooltip = {
             backgroundColor: C.tooltipBg,
@@ -944,8 +1004,8 @@ if (table_exists($conn, 'teachers') && col_exists($conn, 'teachers', 'created_at
                 data: {
                     labels: DATA.months,
                     datasets: [
-                        { label: 'Students', data: DATA.studentsTrend, borderColor:'#2563eb', backgroundColor:g1, borderWidth:2.5, tension:.35, fill:true, pointRadius:3, pointBackgroundColor:'#2563eb' },
-                        { label: 'Teachers', data: DATA.teachersTrend, borderColor:'#10b981', backgroundColor:g2, borderWidth:2.5, tension:.35, fill:true, pointRadius:3, pointBackgroundColor:'#10b981' }
+                        { label:'Students', data:DATA.studentsTrend, borderColor:'#2563eb', backgroundColor:g1, borderWidth:2.5, tension:.35, fill:true, pointRadius:3, pointBackgroundColor:'#2563eb' },
+                        { label:'Teachers', data:DATA.teachersTrend, borderColor:'#10b981', backgroundColor:g2, borderWidth:2.5, tension:.35, fill:true, pointRadius:3, pointBackgroundColor:'#10b981' }
                     ]
                 },
                 options: {
@@ -969,7 +1029,7 @@ if (table_exists($conn, 'teachers') && col_exists($conn, 'teachers', 'created_at
                 type: 'doughnut',
                 data: {
                     labels: DATA.studentsLevel.labels,
-                    datasets: [{ data: DATA.studentsLevel.values, backgroundColor: DATA.studentsLevel.colors, borderWidth:0, hoverOffset:6 }]
+                    datasets: [{ data:DATA.studentsLevel.values, backgroundColor:DATA.studentsLevel.colors, borderWidth:0, hoverOffset:6 }]
                 },
                 options: {
                     responsive:true, maintainAspectRatio:false, cutout:'62%',
@@ -988,7 +1048,7 @@ if (table_exists($conn, 'teachers') && col_exists($conn, 'teachers', 'created_at
                 type: 'bar',
                 data: {
                     labels: DATA.classesLevel.labels,
-                    datasets: [{ label:'Classes', data: DATA.classesLevel.values, backgroundColor: DATA.classesLevel.colors, borderRadius:8, barThickness:42 }]
+                    datasets: [{ label:'Classes', data:DATA.classesLevel.values, backgroundColor:DATA.classesLevel.colors, borderRadius:8, barThickness:42 }]
                 },
                 options: {
                     responsive:true, maintainAspectRatio:false,
@@ -1008,7 +1068,7 @@ if (table_exists($conn, 'teachers') && col_exists($conn, 'teachers', 'created_at
                 type: 'bar',
                 data: {
                     labels: DATA.teachersLevel.labels,
-                    datasets: [{ label:'Teachers', data: DATA.teachersLevel.values, backgroundColor: DATA.teachersLevel.colors, borderRadius:8, barThickness:42 }]
+                    datasets: [{ label:'Teachers', data:DATA.teachersLevel.values, backgroundColor:DATA.teachersLevel.colors, borderRadius:8, barThickness:42 }]
                 },
                 options: {
                     responsive:true, maintainAspectRatio:false,
@@ -1023,6 +1083,7 @@ if (table_exists($conn, 'teachers') && col_exists($conn, 'teachers', 'created_at
     }
     function rebuildCharts() { destroyAll(); buildCharts(); }
 
+    /* Build once on load */
     if (typeof Chart !== 'undefined') buildCharts();
     else window.addEventListener('load', buildCharts);
 </script>

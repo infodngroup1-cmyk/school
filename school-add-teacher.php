@@ -33,7 +33,7 @@ $short_school = mb_strimwidth($school_name, 0, 24, '…');
 
 /*
 |--------------------------------------------------------------------------
-| AUTO-CREATE / MIGRATE teachers TABLE
+| AUTO-CREATE / MIGRATE teachers TABLE (SAFE VERSION)
 |--------------------------------------------------------------------------
 */
 mysqli_query($conn, "
@@ -60,9 +60,16 @@ CREATE TABLE IF NOT EXISTS teachers (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 ");
 
-// Safe migrations
-@mysqli_query($conn, "ALTER TABLE teachers ADD COLUMN id_number VARCHAR(30) DEFAULT NULL AFTER phone");
-@mysqli_query($conn, "ALTER TABLE teachers ADD COLUMN bank_type VARCHAR(120) DEFAULT NULL AFTER sex");
+// Safely check and add missing columns to prevent fatal errors
+function safe_add_column($conn, $table, $column, $definition) {
+    $check = @mysqli_query($conn, "SHOW COLUMNS FROM `$table` LIKE '$column'");
+    if ($check && mysqli_num_rows($check) === 0) {
+        @mysqli_query($conn, "ALTER TABLE `$table` ADD COLUMN `$column` $definition");
+    }
+}
+
+safe_add_column($conn, 'teachers', 'id_number', "VARCHAR(30) DEFAULT NULL AFTER phone");
+safe_add_column($conn, 'teachers', 'bank_type', "VARCHAR(120) DEFAULT NULL AFTER sex");
 @mysqli_query($conn, "ALTER TABLE teachers MODIFY teaching_level VARCHAR(120) NOT NULL");
 
 /*
@@ -169,8 +176,6 @@ function is_mobile_money_type($bank) {
 |--------------------------------------------------------------------------
 | RWANDAN NATIONAL ID HELPERS
 |--------------------------------------------------------------------------
-| Rwandan NID: exactly 16 digits (e.g. 1199870012345678)
-| Spaces and dashes allowed while typing; stripped before save.
 */
 function clean_id_number($raw) {
     return preg_replace('/[^0-9]/', '', (string)$raw);
@@ -445,7 +450,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $smtp_host       = "smtp.gmail.com";
                         $smtp_port       = 587;
                         $smtp_username   = "info.dngroup1@gmail.com";
-                        $smtp_password   = "rsxm dxju dnvp yleu";
+                        $smtp_password   = "onbn hyni xjad cnmi";
                         $smtp_from_email = "info.dngroup1@gmail.com";
                         $smtp_from_name  = "Educ Bridge";
 
@@ -1326,6 +1331,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             <div class="nav-section-title">System</div>
             <a href="school-reports.php" class="nav-item active"><i class="fas fa-chart-line nav-icon"></i> Reports</a>
+            <a href="academic-reports.php" class="nav-item"><i class="fas fa-file-alt nav-icon"></i> Academic Reports</a>
             <a href="school-settings.php" class="nav-item">
                 <i class="fas fa-cog nav-icon"></i> Settings
             </a>

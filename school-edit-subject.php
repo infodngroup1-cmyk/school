@@ -48,104 +48,57 @@ $subject = mysqli_fetch_assoc($res);
 mysqli_stmt_close($stmt);
 
 $original = $subject;
+$subject_level = $subject['level']; // e.g. 'Nursery', 'Primary', 'O_Level', 'A_Level'
+
+// Dynamic label for UI
+$level_labels = [
+    'Nursery' => 'Nursery',
+    'Primary' => 'Primary',
+    'O_Level' => "O' Level",
+    'A_Level' => "A' Level"
+];
+$subject_level_label = $level_labels[$subject_level] ?? $subject_level;
 
 /*
 |--------------------------------------------------------------------------
-| FETCH SCHOOL'S ACTIVE ACADEMIC LEVELS
-|--------------------------------------------------------------------------
-*/
-$active_levels = [];
-$lvl_stmt = mysqli_prepare($conn, "
-    SELECT level_key, level_name
-    FROM academic_levels
-    WHERE school_id = ? AND is_active = 1
-    ORDER BY FIELD(level_key, 'nursery','primary','olevel','alevel')
-");
-if ($lvl_stmt) {
-    mysqli_stmt_bind_param($lvl_stmt, "i", $school_id);
-    mysqli_stmt_execute($lvl_stmt);
-    $lvl_res = mysqli_stmt_get_result($lvl_stmt);
-    while ($row = mysqli_fetch_assoc($lvl_res)) {
-        $active_levels[$row['level_key']] = $row['level_name'];
-    }
-    mysqli_stmt_close($lvl_stmt);
-}
-
-$LEVEL_KEY_TO_ENUM = [
-    'nursery' => 'Nursery',
-    'primary' => 'Primary',
-    'olevel'  => 'O_Level',
-    'alevel'  => 'A_Level',
-];
-
-$valid_level_enums = [];
-$level_map         = [];
-$level_colors      = [
-    'Nursery' => 'pink',
-    'Primary' => 'blue',
-    'O_Level' => 'green',
-    'A_Level' => 'orange',
-];
-
-foreach ($active_levels as $key => $label_in) {
-    $enum_val = $LEVEL_KEY_TO_ENUM[$key] ?? null;
-    if ($enum_val !== null) {
-        $valid_level_enums[] = $enum_val;
-        $label = $label_in;
-        if ($enum_val === 'O_Level') $label = "O' Level";
-        if ($enum_val === 'A_Level') $label = "A' Level";
-        if ($enum_val === 'Nursery') $label = "Nursery";
-        if ($enum_val === 'Primary') $label = "Primary";
-        $level_map[$enum_val] = $label;
-    }
-}
-
-/*
-|--------------------------------------------------------------------------
-| FETCH TEACHERS (grouped by level)
+| FETCH TEACHERS (Only those who teach this subject's specific level)
 |--------------------------------------------------------------------------
 */
 $teachers_all = [];
-$teachers_by_level = [];
-
 $t_stmt = mysqli_prepare($conn, "
     SELECT id, name, teaching_level
     FROM teachers
     WHERE school_id = ? AND status = 'active'
+      AND FIND_IN_SET(?, teaching_level) > 0
     ORDER BY name ASC
 ");
 if ($t_stmt) {
-    mysqli_stmt_bind_param($t_stmt, "i", $school_id);
+    mysqli_stmt_bind_param($t_stmt, "is", $school_id, $subject_level);
     mysqli_stmt_execute($t_stmt);
     $t_res = mysqli_stmt_get_result($t_stmt);
     while ($t = mysqli_fetch_assoc($t_res)) {
         $teachers_all[] = $t;
-        $levels = array_filter(array_map('trim', explode(',', (string)$t['teaching_level'])));
-        foreach ($levels as $lv) {
-            if (!isset($teachers_by_level[$lv])) $teachers_by_level[$lv] = [];
-            $teachers_by_level[$lv][] = [
-                'id'   => (int)$t['id'],
-                'name' => $t['name'],
-            ];
-        }
     }
     mysqli_stmt_close($t_stmt);
 }
 
 /*
 |--------------------------------------------------------------------------
-| FETCH CLASSES
+| FETCH CLASSES 
+| (Only active classes that match this subject's level 
+|  AND are registered to study this subject in subject_classes)
 |--------------------------------------------------------------------------
 */
 $classes_all = [];
 $c_stmt = mysqli_prepare($conn, "
-    SELECT id, class_name, level, room
-    FROM classes
-    WHERE school_id = ? AND status = 'active'
-    ORDER BY FIELD(level,'Nursery','Primary','O_Level','A_Level'), class_name ASC
+    SELECT c.id, c.class_name, c.level, c.room
+    FROM classes c
+    INNER JOIN subject_classes sc ON sc.class_id = c.id AND sc.subject_id = ?
+    WHERE c.school_id = ? AND c.status = 'active' AND c.level = ?
+    ORDER BY c.class_name ASC
 ");
 if ($c_stmt) {
-    mysqli_stmt_bind_param($c_stmt, "i", $school_id);
+    mysqli_stmt_bind_param($c_stmt, "iis", $id, $school_id, $subject_level);
     mysqli_stmt_execute($c_stmt);
     $c_res = mysqli_stmt_get_result($c_stmt);
     while ($c = mysqli_fetch_assoc($c_res)) {
@@ -159,11 +112,11 @@ if ($c_stmt) {
 | FETCH EXISTING ASSIGNMENTS (classes, teachers, numbers)
 |--------------------------------------------------------------------------
 */
-$existing_classes   = [];   // [class_id => true]
-$existing_teachers  = [];   // [class_id => teacher_id]
-$existing_credits   = [];   // [class_id => credits]
-$existing_hours     = [];   // [class_id => week_hours]
-$existing_marks     = [];   // [class_id => max_marks]
+$existing_classes   = [];   
+$existing_teachers  = [];   
+$existing_credits   = [];   
+$existing_hours     = [];   
+$existing_marks     = [];   
 
 $sc_stmt = mysqli_prepare($conn, "
     SELECT sc.class_id, sc.credits, sc.week_hours, sc.max_marks,
@@ -476,8 +429,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 ?>
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
+    <script>
+        (function() {
+            const savedTheme = localStorage.getItem('educbridge-theme') || 'light';
+            document.documentElement.setAttribute('data-theme', savedTheme);
+        })();
+    </script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Edit Subject | Educ Bridge</title>
@@ -587,15 +546,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         .section-title { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.7px; color:var(--text-muted); margin:4px 0 14px; padding-bottom:8px; border-bottom:1px dashed var(--border-color); display:flex; align-items:center; gap:8px; }
         .section-title i { color:var(--primary); font-size:12px; }
-        .section-title .count-badge {
-            margin-left:auto;
-            background: var(--primary-light);
-            color: var(--primary);
-            font-size: 10.5px;
-            font-weight: 700;
-            padding: 3px 10px;
-            border-radius: 50px;
-        }
+        .section-title .count-badge { margin-left:auto; background: var(--primary-light); color: var(--primary); font-size: 10.5px; font-weight: 700; padding: 3px 10px; border-radius: 50px; }
 
         .form-row { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
         .form-group { margin-bottom:18px; }
@@ -637,241 +588,55 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         .radio-pill.selected .dot { border-color:var(--primary); }
         .radio-pill.selected .dot::after { opacity:1; transform:scale(1); }
 
-        /* Class picker toolbar */
-        .class-picker-toolbar {
-            display: flex; align-items: center; gap: 10px;
-            margin-bottom: 12px; flex-wrap: wrap;
-        }
-        .class-picker-search {
-            position: relative; flex: 1 1 200px; min-width: 180px;
-        }
-        .class-picker-search i {
-            position: absolute; left: 13px; top: 50%; transform: translateY(-50%);
-            color: var(--text-muted); font-size: 13px; pointer-events: none;
-        }
-        .class-picker-search input {
-            width: 100%; padding: 10px 14px 10px 36px;
-            border: 1.5px solid var(--border-color);
-            border-radius: 10px;
-            background: var(--bg-alt);
-            color: var(--text-primary);
-            font-family: inherit;
-            font-size: 13.5px;
-            outline: none;
-            transition: var(--transition);
-        }
-        .class-picker-search input:focus {
-            border-color: var(--primary);
-            background: var(--bg-card);
-            box-shadow: 0 0 0 3px rgba(37,99,235,0.1);
-        }
-        .class-picker-tools {
-            display: flex; gap: 6px; flex-wrap: wrap;
-        }
-        .class-picker-tools button {
-            padding: 9px 14px;
-            border-radius: 8px;
-            border: 1.5px solid var(--border-color);
-            background: var(--bg-card);
-            color: var(--text-secondary);
-            font-family: inherit;
-            font-size: 12.5px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: var(--transition);
-            display: inline-flex; align-items: center; gap: 6px;
-        }
-        .class-picker-tools button:hover {
-            border-color: var(--primary);
-            color: var(--primary);
-            background: var(--bg-alt);
-        }
+        .class-picker-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+        .class-picker-search { position: relative; flex: 1 1 200px; min-width: 180px; }
+        .class-picker-search i { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 13px; pointer-events: none; }
+        .class-picker-search input { width: 100%; padding: 10px 14px 10px 36px; border: 1.5px solid var(--border-color); border-radius: 10px; background: var(--bg-alt); color: var(--text-primary); font-family: inherit; font-size: 13.5px; outline: none; transition: var(--transition); }
+        .class-picker-search input:focus { border-color: var(--primary); background: var(--bg-card); box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+        .class-picker-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+        .class-picker-tools button { padding: 9px 14px; border-radius: 8px; border: 1.5px solid var(--border-color); background: var(--bg-card); color: var(--text-secondary); font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: var(--transition); display: inline-flex; align-items: center; gap: 6px; }
+        .class-picker-tools button:hover { border-color: var(--primary); color: var(--primary); background: var(--bg-alt); }
 
-        .class-grid {
-            display: grid;
-            grid-template-columns: 1fr;
-            gap: 10px;
-            padding: 6px 4px 6px 6px;
-        }
-        .level-group-title {
-            font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;
-            color:var(--text-muted);padding:8px 4px 6px;
-        }
-        .level-group-title i { color:var(--primary); margin-right:6px; }
+        .class-grid { display: grid; grid-template-columns: 1fr; gap: 10px; padding: 6px 4px 6px 6px; }
 
-        /* ===== Class + teacher + numbers card ===== */
-        .class-card {
-            border: 1.5px solid var(--border-color);
-            border-radius: 14px;
-            background: var(--bg-card);
-            overflow: hidden;
-            transition: var(--transition);
-        }
-        .class-card.selected {
-            border-color: var(--primary);
-            background: linear-gradient(180deg, rgba(37,99,235,0.04), transparent 60%);
-        }
-        [data-theme="dark"] .class-card.selected {
-            background: linear-gradient(180deg, rgba(59,130,246,0.10), transparent 60%);
-        }
-        .class-card.unassigned {
-            border-color: rgba(245,158,11,0.5);
-        }
+        .class-card { border: 1.5px solid var(--border-color); border-radius: 14px; background: var(--bg-card); overflow: hidden; transition: var(--transition); }
+        .class-card.selected { border-color: var(--primary); background: linear-gradient(180deg, rgba(37,99,235,0.04), transparent 60%); }
+        [data-theme="dark"] .class-card.selected { background: linear-gradient(180deg, rgba(59,130,246,0.10), transparent 60%); }
+        .class-card.unassigned { border-color: rgba(245,158,11,0.5); }
 
-        .class-card-head {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            padding: 14px 16px;
-        }
-        .class-card-head .cc-check {
-            position: relative;
-            display: inline-flex; align-items: center; gap: 12px;
-            cursor: pointer; user-select: none; flex: 1;
-        }
+        .class-card-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
+        .class-card-head .cc-check { position: relative; display: inline-flex; align-items: center; gap: 12px; cursor: pointer; user-select: none; flex: 1; }
         .class-card-head .cc-check input { position: absolute; opacity: 0; pointer-events: none; }
-        .class-card-head .co-box {
-            width: 20px; height: 20px;
-            border-radius: 6px;
-            border: 2px solid var(--border-color);
-            background: var(--bg-card);
-            display: flex; align-items: center; justify-content: center;
-            transition: var(--transition);
-            flex-shrink: 0;
-        }
-        .class-card-head .co-box i {
-            font-size: 10px; color: #fff;
-            opacity: 0; transform: scale(0.4);
-            transition: var(--transition);
-        }
-        .class-card.selected .co-box {
-            background: var(--primary);
-            border-color: var(--primary);
-        }
-        .class-card.selected .co-box i {
-            opacity: 1; transform: scale(1);
-        }
+        .class-card-head .co-box { width: 20px; height: 20px; border-radius: 6px; border: 2px solid var(--border-color); background: var(--bg-card); display: flex; align-items: center; justify-content: center; transition: var(--transition); flex-shrink: 0; }
+        .class-card-head .co-box i { font-size: 10px; color: #fff; opacity: 0; transform: scale(0.4); transition: var(--transition); }
+        .class-card.selected .co-box { background: var(--primary); border-color: var(--primary); }
+        .class-card.selected .co-box i { opacity: 1; transform: scale(1); }
         .class-card-head .co-info { flex: 1; min-width: 0; }
-        .class-card-head .co-name {
-            font-size: 14.5px; font-weight: 700; color: var(--text-primary);
-            margin-bottom: 3px;
-        }
-        .class-card-head .co-meta {
-            font-size: 11.5px; color: var(--text-muted);
-            display: flex; gap: 8px; flex-wrap: wrap;
-        }
-        .class-card-head .co-meta .tag {
-            display: inline-block;
-            padding: 1.5px 8px;
-            border-radius: 50px;
-            font-size: 10.5px; font-weight: 700;
-            background: var(--bg-alt);
-            color: var(--text-secondary);
-        }
-        .class-card-head .co-meta .tag.blue   { background: rgba(37,99,235,0.12); color: #2563eb; }
-        .class-card-head .co-meta .tag.green  { background: rgba(16,185,129,0.12); color: #059669; }
-        .class-card-head .co-meta .tag.orange { background: rgba(245,158,11,0.15); color: #b45309; }
-        .class-card-head .co-meta .tag.pink   { background: rgba(236,72,153,0.12); color: #db2777; }
+        .class-card-head .co-name { font-size: 14.5px; font-weight: 700; color: var(--text-primary); margin-bottom: 3px; }
+        .class-card-head .co-meta { font-size: 11.5px; color: var(--text-muted); display: flex; gap: 8px; flex-wrap: wrap; }
+        .class-card-head .co-meta .tag { display: inline-block; padding: 1.5px 8px; border-radius: 50px; font-size: 10.5px; font-weight: 700; background: var(--bg-alt); color: var(--text-secondary); }
 
-        .class-card-body {
-            display: none;
-            padding: 0 16px 16px 16px;
-            border-top: 1px dashed var(--border-color);
-            margin-top: 4px;
-        }
-        .class-card.selected .class-card-body {
-            display: block;
-        }
+        .class-card-body { display: none; padding: 0 16px 16px 16px; border-top: 1px dashed var(--border-color); margin-top: 4px; }
+        .class-card.selected .class-card-body { display: block; }
 
-        .cc-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-            gap: 12px;
-            padding-top: 14px;
-        }
-        .cc-grid .field label {
-            display: block;
-            font-size: 11.5px;
-            font-weight: 700;
-            color: var(--text-muted);
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-bottom: 6px;
-        }
-        .cc-grid .field input,
-        .cc-grid .field select {
-            width: 100%;
-            padding: 10px 12px;
-            border: 1.5px solid var(--border-color);
-            border-radius: 10px;
-            background: var(--bg-alt);
-            color: var(--text-primary);
-            font-family: inherit;
-            font-size: 13.5px;
-            outline: none;
-            transition: var(--transition);
-        }
-        .cc-grid .field input:focus,
-        .cc-grid .field select:focus {
-            border-color: var(--primary);
-            background: var(--bg-card);
-            box-shadow: 0 0 0 3px rgba(37,99,235,0.1);
-        }
-        .cc-grid .field.teacher {
-            grid-column: 1 / -1;
-        }
-        .teacher-line {
-            display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-        }
-        .teacher-line .field-select {
-            flex: 1 1 220px; min-width: 180px;
-        }
-        .teacher-line .no-teacher-btn {
-            display: inline-flex; align-items: center; gap: 6px;
-            padding: 9px 12px;
-            border-radius: 9px;
-            border: 1.5px dashed rgba(245,158,11,0.5);
-            background: rgba(245,158,11,0.10);
-            color: #b45309;
-            font-size: 12px;
-            font-weight: 700;
-            text-decoration: none;
-            white-space: nowrap;
-            transition: var(--transition);
-            cursor: pointer;
-            font-family: inherit;
-        }
+        .cc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; padding-top: 14px; }
+        .cc-grid .field label { display: block; font-size: 11.5px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+        .cc-grid .field input, .cc-grid .field select { width: 100%; padding: 10px 12px; border: 1.5px solid var(--border-color); border-radius: 10px; background: var(--bg-alt); color: var(--text-primary); font-family: inherit; font-size: 13.5px; outline: none; transition: var(--transition); }
+        .cc-grid .field input:focus, .cc-grid .field select:focus { border-color: var(--primary); background: var(--bg-card); box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+        .cc-grid .field.teacher { grid-column: 1 / -1; }
+        
+        .teacher-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .teacher-line .field-select { flex: 1 1 220px; min-width: 180px; }
+        .teacher-line .no-teacher-btn { display: inline-flex; align-items: center; gap: 6px; padding: 9px 12px; border-radius: 9px; border: 1.5px dashed rgba(245,158,11,0.5); background: rgba(245,158,11,0.10); color: #b45309; font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap; transition: var(--transition); cursor: pointer; font-family: inherit; }
         [data-theme="dark"] .teacher-line .no-teacher-btn { color: #fbbf24; background: rgba(245,158,11,0.15); }
-        .teacher-line .no-teacher-btn:hover {
-            background: #f59e0b;
-            color: #fff;
-            border-color: #f59e0b;
-        }
+        .teacher-line .no-teacher-btn:hover { background: #f59e0b; color: #fff; border-color: #f59e0b; }
 
-        .no-classes-warn {
-            display: flex; align-items: flex-start; gap: 10px;
-            padding: 14px 16px;
-            background: var(--warning-light);
-            border: 1px dashed rgba(245,158,11,0.4);
-            border-radius: 12px;
-            color: #b45309;
-            font-size: 13.5px;
-            line-height: 1.5;
-        }
+        .no-classes-warn { display: flex; align-items: flex-start; gap: 10px; padding: 14px 16px; background: var(--warning-light); border: 1px dashed rgba(245,158,11,0.4); border-radius: 12px; color: #b45309; font-size: 13.5px; line-height: 1.5; }
         [data-theme="dark"] .no-classes-warn { color: #fbbf24; }
         .no-classes-warn i { font-size: 16px; flex-shrink: 0; margin-top: 1px; }
         .no-classes-warn a { color: inherit; font-weight: 700; text-decoration: underline; }
 
-        .gap-summary {
-            padding: 12px 16px;
-            background: var(--bg-alt);
-            border: 1px dashed var(--border-color);
-            border-radius: 10px;
-            font-size: 12.5px;
-            color: var(--text-muted);
-            margin-top: 12px;
-            display: none;
-        }
+        .gap-summary { padding: 12px 16px; background: var(--bg-alt); border: 1px dashed var(--border-color); border-radius: 10px; font-size: 12.5px; color: var(--text-muted); margin-top: 12px; display: none; }
         .gap-summary.show { display: block; }
         .gap-summary strong { color: var(--text-primary); }
 
@@ -885,129 +650,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         .overlay { display:none; position:fixed; inset:0; background:rgba(15,23,42,0.5); z-index:90; backdrop-filter:blur(2px); }
         .overlay.show { display:block; }
 
-        /* ============== MODAL ============== */
-        .modal-overlay {
-            position: fixed; inset: 0;
-            background: rgba(15,23,42,0.65);
-            backdrop-filter: blur(4px);
-            z-index: 200;
-            display: none;
-            align-items: center;
-            justify-content: center;
-            padding: 20px;
-            overflow-y: auto;
-        }
+        /* MODAL */
+        .modal-overlay { position: fixed; inset: 0; background: rgba(15,23,42,0.65); backdrop-filter: blur(4px); z-index: 200; display: none; align-items: center; justify-content: center; padding: 20px; overflow-y: auto; }
         .modal-overlay.show { display: flex; }
-        .modal {
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            border-radius: 18px;
-            box-shadow: var(--shadow-lg);
-            max-width: 640px;
-            width: 100%;
-            max-height: 92vh;
-            overflow: hidden;
-            display: flex;
-            flex-direction: column;
-            animation: modalIn 0.25s ease;
-        }
-        @keyframes modalIn {
-            from { opacity: 0; transform: scale(0.96) translateY(10px); }
-            to   { opacity: 1; transform: scale(1) translateY(0); }
-        }
-        .modal-head {
-            padding: 22px 24px;
-            border-bottom: 1px solid var(--border-color);
-            display: flex; align-items: flex-start; gap: 14px;
-            background: linear-gradient(135deg, rgba(245,158,11,0.08), rgba(239,68,68,0.04));
-        }
-        .modal-head .mh-icon {
-            width: 46px; height: 46px; border-radius: 12px;
-            background: linear-gradient(135deg, #f59e0b, #fbbf24);
-            display: flex; align-items: center; justify-content: center;
-            color: #fff; font-size: 20px; flex-shrink: 0;
-        }
+        .modal { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 18px; box-shadow: var(--shadow-lg); max-width: 640px; width: 100%; max-height: 92vh; overflow: hidden; display: flex; flex-direction: column; animation: modalIn 0.25s ease; }
+        @keyframes modalIn { from { opacity: 0; transform: scale(0.96) translateY(10px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+        .modal-head { padding: 22px 24px; border-bottom: 1px solid var(--border-color); display: flex; align-items: flex-start; gap: 14px; background: linear-gradient(135deg, rgba(245,158,11,0.08), rgba(239,68,68,0.04)); }
+        .modal-head .mh-icon { width: 46px; height: 46px; border-radius: 12px; background: linear-gradient(135deg, #f59e0b, #fbbf24); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 20px; flex-shrink: 0; }
         .modal-head .mh-text { flex: 1; min-width: 0; }
-        .modal-head .mh-text h3 {
-            font-family: 'Poppins', sans-serif;
-            font-size: 17px; font-weight: 700;
-            color: var(--text-primary);
-            margin-bottom: 4px;
-        }
-        .modal-head .mh-text p {
-            font-size: 13.5px; color: var(--text-muted); line-height: 1.55;
-        }
-        .modal-head .mh-close {
-            width: 36px; height: 36px; border-radius: 8px;
-            border: 1px solid var(--border-color);
-            background: var(--bg-card);
-            color: var(--text-secondary);
-            display: flex; align-items: center; justify-content: center;
-            cursor: pointer; font-size: 14px;
-            transition: var(--transition);
-            flex-shrink: 0;
-        }
-        .modal-head .mh-close:hover {
-            background: var(--danger-light);
-            color: var(--danger);
-            border-color: rgba(239,68,68,0.3);
-        }
-
-        .modal-body {
-            padding: 22px 24px;
-            overflow-y: auto;
-            flex: 1;
-        }
-        .modal-body .report-line {
-            display: flex; align-items: center; gap: 12px;
-            padding: 12px 14px;
-            background: var(--bg-alt);
-            border: 1px solid var(--border-color);
-            border-radius: 10px;
-            margin-bottom: 8px;
-        }
-        .modal-body .report-line .rl-icon {
-            width: 34px; height: 34px; border-radius: 9px;
-            background: var(--primary-light);
-            color: var(--primary);
-            display: flex; align-items: center; justify-content: center;
-            font-size: 14px; flex-shrink: 0;
-        }
+        .modal-head .mh-text h3 { font-family: 'Poppins', sans-serif; font-size: 17px; font-weight: 700; color: var(--text-primary); margin-bottom: 4px; }
+        .modal-head .mh-text p { font-size: 13.5px; color: var(--text-muted); line-height: 1.55; }
+        .modal-head .mh-close { width: 36px; height: 36px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-secondary); display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 14px; transition: var(--transition); flex-shrink: 0; }
+        .modal-head .mh-close:hover { background: var(--danger-light); color: var(--danger); border-color: rgba(239,68,68,0.3); }
+        .modal-body { padding: 22px 24px; overflow-y: auto; flex: 1; }
+        .modal-body .report-line { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--bg-alt); border: 1px solid var(--border-color); border-radius: 10px; margin-bottom: 8px; }
+        .modal-body .report-line .rl-icon { width: 34px; height: 34px; border-radius: 9px; background: var(--primary-light); color: var(--primary); display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
         .modal-body .report-line .rl-text { flex: 1; min-width: 0; }
-        .modal-body .report-line .rl-text .t {
-            font-size: 13.5px; font-weight: 700; color: var(--text-primary);
-        }
-        .modal-body .report-line .rl-text .s {
-            font-size: 12px; color: var(--text-muted); margin-top: 2px;
-        }
-        .modal-body .report-line .rl-count {
-            font-size: 11.5px; font-weight: 700;
-            padding: 3px 10px; border-radius: 50px;
-            background: var(--warning-light);
-            color: #b45309;
-            white-space: nowrap;
-        }
+        .modal-body .report-line .rl-text .t { font-size: 13.5px; font-weight: 700; color: var(--text-primary); }
+        .modal-body .report-line .rl-text .s { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+        .modal-body .report-line .rl-count { font-size: 11.5px; font-weight: 700; padding: 3px 10px; border-radius: 50px; background: var(--warning-light); color: #b45309; white-space: nowrap; }
         [data-theme="dark"] .modal-body .report-line .rl-count { color: #fbbf24; }
-
-        .modal-body .report-note {
-            padding: 12px 14px;
-            background: var(--bg-alt);
-            border-left: 3px solid var(--primary);
-            border-radius: 8px;
-            font-size: 12.5px;
-            color: var(--text-secondary);
-            line-height: 1.6;
-            margin-top: 14px;
-        }
-
-        .modal-foot {
-            padding: 16px 24px;
-            border-top: 1px solid var(--border-color);
-            background: var(--bg-alt);
-            display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end;
-        }
+        .modal-body .report-note { padding: 12px 14px; background: var(--bg-alt); border-left: 3px solid var(--primary); border-radius: 8px; font-size: 12.5px; color: var(--text-secondary); line-height: 1.6; margin-top: 14px; }
+        .modal-foot { padding: 16px 24px; border-top: 1px solid var(--border-color); background: var(--bg-alt); display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
         .modal-foot .btn { padding: 11px 18px; font-size: 13.5px; }
-        .modal-foot .btn.copy { border-color: var(--border-color); }
 
         @media (max-width: 900px) {
             .sidebar { transform:translateX(-100%); }
@@ -1015,16 +680,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             .main { margin-left:0; }
             .hamburger { display:flex; }
         }
-        @media (max-width: 700px) {
-            .form-row { grid-template-columns:1fr; }
-        }
-        @media (max-width: 600px) {
-            .content { padding:20px 16px; }
-            .topbar { padding:12px 16px; }
-            .page-title { font-size:17px; }
-            .card-body { padding:22px 20px; }
-            .card-head { padding:22px 20px; }
-        }
+        @media (max-width: 700px) { .form-row { grid-template-columns:1fr; } }
+        @media (max-width: 600px) { .content { padding:20px 16px; } .topbar { padding:12px 16px; } .page-title { font-size:17px; } .card-body { padding:22px 20px; } .card-head { padding:22px 20px; } }
     </style>
 </head>
 <body>
@@ -1050,6 +707,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <a href="school-events.php" class="nav-item"><i class="fas fa-calendar-alt nav-icon"></i> Events</a>
             <div class="nav-section-title">System</div>
             <a href="school-reports.php" class="nav-item active"><i class="fas fa-chart-line nav-icon"></i> Reports</a>
+            <a href="academic-reports.php" class="nav-item"><i class="fas fa-file-alt nav-icon"></i> Academic Reports</a>
             <a href="school-settings.php" class="nav-item"><i class="fas fa-cog nav-icon"></i> Settings</a>
         </nav>
         <div class="sidebar-profile">
@@ -1119,7 +777,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                         <div class="section-title" style="margin-top:14px;">
                             <i class="fas fa-layer-group"></i>
-                            Classes &amp; Teachers
+                            <?= htmlspecialchars($subject_level_label); ?> Classes &amp; Teachers
                             <span class="count-badge" id="classCountBadge">0 selected</span>
                         </div>
 
@@ -1127,7 +785,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             <div class="no-classes-warn">
                                 <i class="fas fa-exclamation-triangle"></i>
                                 <div>
-                                    You haven't created any active classes yet. You can still edit the subject now and assign classes later, or
+                                    No active classes found for <strong><?= htmlspecialchars($subject_level_label); ?></strong> that study this subject. 
+                                    You can still edit the subject now and assign classes later, or
                                     <a href="school-add-class.php" target="_blank">create a class first</a>.
                                 </div>
                             </div>
@@ -1143,100 +802,90 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             </div>
 
                             <div class="class-grid" id="classGrid">
-                                <?php
-                                    $by_level = [];
-                                    foreach ($classes_all as $c) {
-                                        $by_level[$c['level']][] = $c;
-                                    }
-                                    $render_order = !empty($valid_level_enums) ? $valid_level_enums : array_keys($by_level);
-                                    foreach ($render_order as $lv_enum):
-                                        if (empty($by_level[$lv_enum])) continue;
+                                <?php foreach ($classes_all as $c):
+                                    $cid = (int)$c['id'];
+                                    $checked = !empty($selected_classes[$cid]);
+                                    $lv_enum = $subject_level;
+                                    $lv_col = 'blue'; // default
+                                    if ($lv_enum === 'Nursery') $lv_col = 'pink';
+                                    if ($lv_enum === 'O_Level') $lv_col = 'green';
+                                    if ($lv_enum === 'A_Level') $lv_col = 'orange';
+
+                                    $chosen_tid     = (int)($class_teachers[$cid] ?? 0);
+                                    $credits_v      = ($class_credits[$cid] ?? null) === null ? '' : (string)$class_credits[$cid];
+                                    $hours_v        = ($class_hours[$cid]   ?? null) === null ? '' : (string)$class_hours[$cid];
+                                    $marks_v        = ($class_marks[$cid]   ?? null) === null ? '' : (string)$class_marks[$cid];
                                 ?>
-                                    <div class="level-group-title">
-                                        <i class="fas fa-graduation-cap"></i>
-                                        <?= htmlspecialchars($level_map[$lv_enum] ?? $lv_enum); ?>
-                                    </div>
-                                    <?php foreach ($by_level[$lv_enum] as $c):
-                                        $cid = (int)$c['id'];
-                                        $checked = !empty($selected_classes[$cid]);
-                                        $lv_col = $level_colors[$lv_enum] ?? 'gray';
-                                        $avail_teachers = $teachers_by_level[$lv_enum] ?? [];
-                                        $chosen_tid     = (int)($class_teachers[$cid] ?? 0);
-                                        $credits_v      = ($class_credits[$cid] ?? null) === null ? '' : (string)$class_credits[$cid];
-                                        $hours_v        = ($class_hours[$cid]   ?? null) === null ? '' : (string)$class_hours[$cid];
-                                        $marks_v        = ($class_marks[$cid]   ?? null) === null ? '' : (string)$class_marks[$cid];
-                                    ?>
-                                        <div class="class-card <?= $checked ? 'selected' : '' ?> <?= ($checked && $chosen_tid === 0) ? 'unassigned' : '' ?>"
-                                             data-level="<?= htmlspecialchars($lv_enum); ?>"
-                                             data-cid="<?= $cid; ?>"
-                                             data-classname="<?= htmlspecialchars($c['class_name']); ?>">
-                                            <div class="class-card-head">
-                                                <label class="cc-check">
-                                                    <input type="checkbox" name="class_ids[]" value="<?= $cid; ?>" <?= $checked ? 'checked' : '' ?>>
-                                                    <span class="co-box"><i class="fas fa-check"></i></span>
-                                                    <div class="co-info">
-                                                        <div class="co-name"><?= htmlspecialchars($c['class_name']); ?></div>
-                                                        <div class="co-meta">
-                                                            <span class="tag <?= $lv_col; ?>"><?= htmlspecialchars($level_map[$lv_enum] ?? $lv_enum); ?></span>
-                                                            <?php if (!empty($c['room'])): ?>
-                                                                <span>· <?= htmlspecialchars($c['room']); ?></span>
-                                                            <?php endif; ?>
-                                                        </div>
+                                    <div class="class-card <?= $checked ? 'selected' : '' ?> <?= ($checked && $chosen_tid === 0) ? 'unassigned' : '' ?>"
+                                         data-level="<?= htmlspecialchars($lv_enum); ?>"
+                                         data-cid="<?= $cid; ?>"
+                                         data-classname="<?= htmlspecialchars($c['class_name']); ?>">
+                                        <div class="class-card-head">
+                                            <label class="cc-check">
+                                                <input type="checkbox" name="class_ids[]" value="<?= $cid; ?>" <?= $checked ? 'checked' : '' ?>>
+                                                <span class="co-box"><i class="fas fa-check"></i></span>
+                                                <div class="co-info">
+                                                    <div class="co-name"><?= htmlspecialchars($c['class_name']); ?></div>
+                                                    <div class="co-meta">
+                                                        <span class="tag <?= $lv_col; ?>"><?= htmlspecialchars($subject_level_label); ?></span>
+                                                        <?php if (!empty($c['room'])): ?>
+                                                            <span>· <?= htmlspecialchars($c['room']); ?></span>
+                                                        <?php endif; ?>
                                                     </div>
-                                                </label>
-                                            </div>
+                                                </div>
+                                            </label>
+                                        </div>
 
-                                            <div class="class-card-body">
-                                                <div class="cc-grid">
-                                                    <div class="field">
-                                                        <label>Credits</label>
-                                                        <input type="number" step="0.1" min="0" max="100"
-                                                               name="class_credits[<?= $cid; ?>]"
-                                                               value="<?= htmlspecialchars($credits_v); ?>"
-                                                               placeholder="e.g. 3.5">
-                                                    </div>
-                                                    <div class="field">
-                                                        <label>Week Hours</label>
-                                                        <input type="number" step="0.5" min="0" max="168"
-                                                               name="class_week_hours[<?= $cid; ?>]"
-                                                               value="<?= htmlspecialchars($hours_v); ?>"
-                                                               placeholder="e.g. 6">
-                                                    </div>
-                                                    <div class="field">
-                                                        <label>Max Marks</label>
-                                                        <input type="number" min="1" max="1000"
-                                                               name="class_max_marks[<?= $cid; ?>]"
-                                                               value="<?= htmlspecialchars($marks_v); ?>"
-                                                               placeholder="e.g. 100">
-                                                    </div>
-                                                    <div class="field teacher">
-                                                        <label>Teacher for this class</label>
-                                                        <div class="teacher-line">
-                                                            <select name="class_teacher[<?= $cid; ?>]" class="class-teacher-select field-select <?= $chosen_tid === 0 ? 'unassigned' : '' ?>">
-                                                                <option value="0">— No teacher yet —</option>
-                                                                <?php foreach ($avail_teachers as $t): ?>
-                                                                    <option value="<?= (int)$t['id']; ?>" <?= $chosen_tid === (int)$t['id'] ? 'selected' : '' ?>>
-                                                                        <?= htmlspecialchars($t['name']); ?>
-                                                                    </option>
-                                                                <?php endforeach; ?>
-                                                            </select>
+                                        <div class="class-card-body">
+                                            <div class="cc-grid">
+                                                <div class="field">
+                                                    <label>Credits</label>
+                                                    <input type="number" step="0.1" min="0" max="100"
+                                                           name="class_credits[<?= $cid; ?>]"
+                                                           value="<?= htmlspecialchars($credits_v); ?>"
+                                                           placeholder="e.g. 3.5">
+                                                </div>
+                                                <div class="field">
+                                                    <label>Week Hours</label>
+                                                    <input type="number" step="0.5" min="0" max="168"
+                                                           name="class_week_hours[<?= $cid; ?>]"
+                                                           value="<?= htmlspecialchars($hours_v); ?>"
+                                                           placeholder="e.g. 6">
+                                                </div>
+                                                <div class="field">
+                                                    <label>Max Marks</label>
+                                                    <input type="number" min="1" max="1000"
+                                                           name="class_max_marks[<?= $cid; ?>]"
+                                                           value="<?= htmlspecialchars($marks_v); ?>"
+                                                           placeholder="e.g. 100">
+                                                </div>
+                                                <div class="field teacher">
+                                                    <label>Teacher for this class</label>
+                                                    <div class="teacher-line">
+                                                        <select name="class_teacher[<?= $cid; ?>]" class="class-teacher-select field-select <?= $chosen_tid === 0 ? 'unassigned' : '' ?>">
+                                                            <option value="0">— No teacher yet —</option>
+                                                            <?php foreach ($teachers_all as $t): ?>
+                                                                <option value="<?= (int)$t['id']; ?>" <?= $chosen_tid === (int)$t['id'] ? 'selected' : '' ?>>
+                                                                    <?= htmlspecialchars($t['name']); ?>
+                                                                </option>
+                                                            <?php endforeach; ?>
+                                                        </select>
 
-                                                            <?php if (empty($avail_teachers)): ?>
-                                                                <button type="button"
-                                                                        class="no-teacher-btn open-report"
-                                                                        data-cid="<?= $cid; ?>"
-                                                                        data-cname="<?= htmlspecialchars($c['class_name']); ?>"
-                                                                        data-level="<?= htmlspecialchars($lv_enum); ?>"
-                                                                        data-lvlabel="<?= htmlspecialchars($level_map[$lv_enum] ?? $lv_enum); ?>">
-                                                                    <i class="fas fa-plus"></i> No teacher available
-                                                                </button>
-                                                            <?php endif; ?>
-                                                        </div>
+                                                        <?php if (empty($teachers_all)): ?>
+                                                            <button type="button"
+                                                                    class="no-teacher-btn open-report"
+                                                                    data-cid="<?= $cid; ?>"
+                                                                    data-cname="<?= htmlspecialchars($c['class_name']); ?>"
+                                                                    data-level="<?= htmlspecialchars($lv_enum); ?>"
+                                                                    data-lvlabel="<?= htmlspecialchars($subject_level_label); ?>">
+                                                                <i class="fas fa-plus"></i> No teacher available
+                                                            </button>
+                                                        <?php endif; ?>
                                                     </div>
                                                 </div>
                                             </div>
                                         </div>
-                                    <?php endforeach; ?>
+                                    </div>
                                 <?php endforeach; ?>
                             </div>
 
@@ -1312,15 +961,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         const html = document.documentElement;
         const toggle = document.getElementById('themeToggle');
         const icon = toggle.querySelector('i');
-        function applyTheme(theme) {
-            html.setAttribute('data-theme', theme);
-            localStorage.setItem('educbridge-theme', theme);
-            if (theme === 'dark') { icon.classList.remove('fa-moon'); icon.classList.add('fa-sun'); }
-            else { icon.classList.remove('fa-sun'); icon.classList.add('fa-moon'); }
+
+        function updateIcon(theme) {
+            if (theme === 'dark') {
+                icon.classList.remove('fa-moon');
+                icon.classList.add('fa-sun');
+            } else {
+                icon.classList.remove('fa-sun');
+                icon.classList.add('fa-moon');
+            }
         }
-        applyTheme(localStorage.getItem('educbridge-theme') || 'light');
+
+        updateIcon(html.getAttribute('data-theme'));
+
         toggle.addEventListener('click', function () {
-            applyTheme(html.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
+            const current = html.getAttribute('data-theme');
+            const next = current === 'light' ? 'dark' : 'light';
+            html.setAttribute('data-theme', next);
+            localStorage.setItem('educbridge-theme', next);
+            updateIcon(next);
         });
     })();
 
@@ -1496,7 +1155,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             const keys   = Object.keys(groups);
 
             if (keys.length === 0) {
-                body.innerHTML = '<div class="report-note"><i class="fas fa-circle-check" style="color:#059669;margin-right:6px;"></i>Great news — every class level currently has at least one teacher available.</div>';
+                body.innerHTML = '<div class="report-note"><i class="fas fa-circle-check" style="color:#059669;margin-right:6px;"></i>Great news — every class currently has a teacher available.</div>';
                 return;
             }
 
@@ -1543,7 +1202,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             text += "=============================================\n\n";
 
             if (keys.length === 0) {
-                text += "All class levels currently have at least one teacher available.\n";
+                text += "All classes currently have a teacher available.\n";
             } else {
                 let total = 0;
                 keys.forEach(function (lv) {

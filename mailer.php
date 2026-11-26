@@ -18,7 +18,7 @@ require_once __DIR__ . '/vendor/autoload.php';   // adjust if you installed manu
  * ======================================================================= */
 if (!defined('EB_SMTP_HOST'))     define('EB_SMTP_HOST',     'smtp.gmail.com');
 if (!defined('EB_SMTP_USER'))     define('EB_SMTP_USER',     'info.dngroup1@gmail.com');
-if (!defined('EB_SMTP_PASS'))     define('EB_SMTP_PASS',     'rsxm dxju dnvp yleu');  // App Password
+if (!defined('EB_SMTP_PASS'))     define('EB_SMTP_PASS',     'onbn hyni xjad cnmi');  // App Password
 if (!defined('EB_SMTP_PORT'))     define('EB_SMTP_PORT',     587);
 if (!defined('EB_SMTP_SECURE'))   define('EB_SMTP_SECURE',   PHPMailer::ENCRYPTION_STARTTLS);
 if (!defined('EB_FROM_EMAIL'))    define('EB_FROM_EMAIL',    'info.dngroup1@gmail.com');

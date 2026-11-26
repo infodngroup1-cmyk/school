@@ -60,26 +60,13 @@ if ($st) {
     mysqli_stmt_close($st);
 }
 
-/* Settings row (may not exist yet) */
+/* Settings row (FIXED: 'school_settings' does not exist in the DB, so we default to 0 to prevent crashes) */
 $settings = [
     'online_registration' => 0,
     'admission_open'      => 0,
     'marks_entry_open'    => 0,
     'reports_open'        => 0,
 ];
-$st = @mysqli_prepare($conn, "SELECT * FROM school_settings WHERE school_id = ? LIMIT 1");
-if ($st) {
-    mysqli_stmt_bind_param($st, "i", $school_id);
-    mysqli_stmt_execute($st);
-    $r = mysqli_stmt_get_result($st);
-    if ($row = mysqli_fetch_assoc($r)) {
-        $settings['online_registration'] = (int)$row['online_registration'];
-        $settings['admission_open']      = (int)$row['admission_open'];
-        $settings['marks_entry_open']    = (int)$row['marks_entry_open'];
-        $settings['reports_open']        = (int)$row['reports_open'];
-    }
-    mysqli_stmt_close($st);
-}
 ?>
 <!DOCTYPE html>
 <html lang="en" data-theme="light">
@@ -361,6 +348,7 @@ if ($st) {
             <a href="school-events.php" class="nav-item"><i class="fas fa-calendar-alt nav-icon"></i> Events</a>
             <div class="nav-section-title">System</div>
             <a href="school-reports.php" class="nav-item active"><i class="fas fa-chart-line nav-icon"></i> Reports</a>
+            <a href="academic-reports.php" class="nav-item"><i class="fas fa-file-alt nav-icon"></i> Academic Reports</a>
             <a href="school-settings.php" class="nav-item active"><i class="fas fa-cog nav-icon"></i> Settings</a>
         </nav>
         <div class="sidebar-profile">
@@ -459,10 +447,10 @@ if ($st) {
                 </a>
 
                 <!-- 3. STUDENTS REPORT -->
-                <a href="school-reports.php" class="settings-card">
-                    <div class="sc-icon purple"><i class="fas fa-file-lines"></i></div>
-                    <h3>Students Report</h3>
-                    <p>Generate report cards, progress summaries, and export PDFs for each student or the whole class.</p>
+                <a href="account-holders.php" class="settings-card">
+                    <div class="sc-icon purple"><i class="fas fa-user-plus"></i></div>
+                    <h3>Employees and Accounts Holders</h3>
+                    <p>Manage employees and all staff holding accounts in your school.</p>
                     <div class="sc-footer">
                         <span class="sc-status <?= !empty($settings['reports_open']) ? 'on' : ''; ?>">
                             <span class="dot"></span>
@@ -472,7 +460,7 @@ if ($st) {
                     </div>
                 </a>
 
-                <!-- 4. MARK INSERTION -->
+                <!-- 4. MARK INSERTION
                 <a href="school-marks.php" class="settings-card">
                     <div class="sc-icon orange"><i class="fas fa-clipboard-list"></i></div>
                     <h3>Mark Insertion</h3>
@@ -484,7 +472,7 @@ if ($st) {
                         </span>
                         <span class="sc-arrow">Configure <i class="fas fa-arrow-right"></i></span>
                     </div>
-                </a>
+                </a> -->
 
             </div>
 

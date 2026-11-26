@@ -5,17 +5,31 @@ require_once 'db.php';
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
 
-/* Auto-migrate columns */
-foreach ([
-    "ALTER TABLE teachers ADD COLUMN password_hash VARCHAR(255) DEFAULT NULL AFTER email",
-    "ALTER TABLE teachers ADD COLUMN registered TINYINT(1) DEFAULT 0 AFTER password_hash",
-    "ALTER TABLE teachers ADD COLUMN otp_hash VARCHAR(64) DEFAULT NULL AFTER registered",
-    "ALTER TABLE teachers ADD COLUMN otp_expires_at DATETIME DEFAULT NULL AFTER otp_hash",
-    "ALTER TABLE teachers ADD COLUMN otp_attempts INT DEFAULT 0 AFTER otp_expires_at",
-    "ALTER TABLE teachers ADD COLUMN verified_at DATETIME DEFAULT NULL AFTER otp_attempts",
-    "ALTER TABLE teachers ADD COLUMN reset_hash VARCHAR(64) DEFAULT NULL AFTER verified_at",
-    "ALTER TABLE teachers ADD COLUMN reset_expires_at DATETIME DEFAULT NULL AFTER reset_hash",
-] as $sql) @mysqli_query($conn, $sql);
+/* 
+|--------------------------------------------------------------------------
+| SAFE AUTO-MIGRATE COLUMNS
+|--------------------------------------------------------------------------
+| Prevents PHP 8 fatal errors if columns already exist.
+*/
+function ensure_teacher_column($conn, $column, $definition) {
+    $check = @mysqli_query($conn, "SHOW COLUMNS FROM `teachers` LIKE '$column'");
+    if ($check && mysqli_num_rows($check) === 0) {
+        try {
+            mysqli_query($conn, "ALTER TABLE `teachers` ADD COLUMN `$column` $definition");
+        } catch (Throwable $e) {
+            // Ignore if it fails (e.g. strict mode or race condition)
+        }
+    }
+}
+
+ensure_teacher_column($conn, 'password_hash', "VARCHAR(255) DEFAULT NULL AFTER email");
+ensure_teacher_column($conn, 'registered', "TINYINT(1) DEFAULT 0 AFTER password_hash");
+ensure_teacher_column($conn, 'otp_hash', "VARCHAR(64) DEFAULT NULL AFTER registered");
+ensure_teacher_column($conn, 'otp_expires_at', "DATETIME DEFAULT NULL AFTER otp_hash");
+ensure_teacher_column($conn, 'otp_attempts', "INT DEFAULT 0 AFTER otp_expires_at");
+ensure_teacher_column($conn, 'verified_at', "DATETIME DEFAULT NULL AFTER otp_attempts");
+ensure_teacher_column($conn, 'reset_hash', "VARCHAR(64) DEFAULT NULL AFTER verified_at");
+ensure_teacher_column($conn, 'reset_expires_at', "DATETIME DEFAULT NULL AFTER reset_hash");
 
 /* Already logged in → dashboard */
 if (!empty($_SESSION['teacher_id']) && !empty($_SESSION['teacher_verified'])) {
@@ -164,7 +178,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'creat
                             $mail->Host       = "smtp.gmail.com";
                             $mail->SMTPAuth   = true;
                             $mail->Username   = "info.dngroup1@gmail.com";
-                            $mail->Password   = "rsxm dxju dnvp yleu";
+                            $mail->Password   = "onbn hyni xjad cnmi";
                             $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
                             $mail->Port       = 587;
 
@@ -249,8 +263,16 @@ if ($step === 2 && empty($teacher)) {
 }
 ?>
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
+    <!-- INSTANT THEME LOADER (Prevents flash) -->
+    <script>
+        (function() {
+            const savedTheme = localStorage.getItem('educbridge-theme') || 'light';
+            document.documentElement.setAttribute('data-theme', savedTheme);
+        })();
+    </script>
+
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Teacher Registration | Educ Bridge</title>
@@ -620,15 +642,27 @@ if ($step === 2 && empty($teacher)) {
         const html = document.documentElement;
         const toggle = document.getElementById('themeToggle');
         const icon = toggle.querySelector('i');
-        function applyTheme(theme) {
-            html.setAttribute('data-theme', theme);
-            localStorage.setItem('educbridge-theme', theme);
-            if (theme === 'dark') { icon.classList.remove('fa-moon'); icon.classList.add('fa-sun'); }
-            else { icon.classList.remove('fa-sun'); icon.classList.add('fa-moon'); }
+
+        function updateIcon(theme) {
+            if (theme === 'dark') {
+                icon.classList.remove('fa-moon');
+                icon.classList.add('fa-sun');
+            } else {
+                icon.classList.remove('fa-sun');
+                icon.classList.add('fa-moon');
+            }
         }
-        applyTheme(localStorage.getItem('educbridge-theme') || 'light');
+
+        updateIcon(html.getAttribute('data-theme'));
+
         toggle.addEventListener('click', function () {
-            applyTheme(html.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
+            const current = html.getAttribute('data-theme');
+            const next = current === 'light' ? 'dark' : 'light';
+            
+            html.setAttribute('data-theme', next);
+            localStorage.setItem('educbridge-theme', next);
+            
+            updateIcon(next);
         });
     })();
 

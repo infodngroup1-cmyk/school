@@ -4,10 +4,42 @@ require_once '_school-auth.php';
 
 /*
 |--------------------------------------------------------------------------
+| SAFE MIGRATION HELPERS
+|--------------------------------------------------------------------------
+*/
+function ensure_column($conn, $table, $column, $definition) {
+    $t = mysqli_real_escape_string($conn, $table);
+    $c = mysqli_real_escape_string($conn, $column);
+
+    $tbl = @mysqli_query($conn, "SHOW TABLES LIKE '{$t}'");
+    if (!$tbl || mysqli_num_rows($tbl) === 0) return;
+
+    $col = @mysqli_query($conn, "SHOW COLUMNS FROM `{$t}` LIKE '{$c}'");
+    if ($col && mysqli_num_rows($col) > 0) return;
+
+    try {
+        mysqli_query($conn, "ALTER TABLE `{$t}` ADD COLUMN `{$column}` {$definition}");
+    } catch (Throwable $e) { /* safe to ignore */ }
+}
+
+function ensure_table($conn, $sql) {
+    try { mysqli_query($conn, $sql); }
+    catch (Throwable $e) { /* table already exists or non-fatal */ }
+}
+
+function student_photo_url($v, $dir = 'uploads/students/') {
+    $v = trim((string) $v);
+    if ($v === '') return '';
+    if (preg_match('#^(https?:)?//#', $v) || strpos($v, '/') !== false) return $v;
+    return $dir . $v;
+}
+
+/*
+|--------------------------------------------------------------------------
 | AUTO-CREATE / MIGRATE required tables
 |--------------------------------------------------------------------------
 */
-@mysqli_query($conn, "
+ensure_table($conn, "
 CREATE TABLE IF NOT EXISTS classes (
     id              INT AUTO_INCREMENT PRIMARY KEY,
     school_id       INT NOT NULL,
@@ -26,12 +58,12 @@ CREATE TABLE IF NOT EXISTS classes (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 ");
 
-@mysqli_query($conn, "ALTER TABLE classes ADD COLUMN year_of_study VARCHAR(60) DEFAULT NULL AFTER level");
-@mysqli_query($conn, "ALTER TABLE classes ADD COLUMN section VARCHAR(20) DEFAULT NULL AFTER academic_year");
-@mysqli_query($conn, "ALTER TABLE classes ADD COLUMN teacher_id INT DEFAULT NULL AFTER capacity");
+ensure_column($conn, 'classes', 'year_of_study',    "VARCHAR(60) DEFAULT NULL AFTER level");
+ensure_column($conn, 'classes', 'section',          "VARCHAR(20) DEFAULT NULL AFTER academic_year");
+ensure_column($conn, 'classes', 'teacher_id',       "INT DEFAULT NULL AFTER capacity");
+ensure_column($conn, 'classes', 'class_teacher_id', "INT DEFAULT NULL AFTER room");
 
-/* Ensure teachers table exists (safe if it already does) */
-@mysqli_query($conn, "
+ensure_table($conn, "
 CREATE TABLE IF NOT EXISTS teachers (
     id          INT AUTO_INCREMENT PRIMARY KEY,
     school_id   INT NOT NULL,
@@ -45,15 +77,23 @@ CREATE TABLE IF NOT EXISTS teachers (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 ");
 
-/* Add transfer tracking columns to students if missing */
-@mysqli_query($conn, "ALTER TABLE students ADD COLUMN is_transferred TINYINT(1) NOT NULL DEFAULT 0 AFTER status");
-@mysqli_query($conn, "ALTER TABLE students ADD COLUMN transferred_at DATETIME DEFAULT NULL AFTER is_transferred");
-@mysqli_query($conn, "ALTER TABLE students ADD COLUMN transferred_to VARCHAR(180) DEFAULT NULL AFTER transferred_at");
+/* teachers — extra columns (safely) for existing installs */
+ensure_column($conn, 'teachers', 'email',   "VARCHAR(150) DEFAULT NULL AFTER name");
+ensure_column($conn, 'teachers', 'phone',   "VARCHAR(30)  DEFAULT NULL AFTER email");
+ensure_column($conn, 'teachers', 'subject', "VARCHAR(120) DEFAULT NULL AFTER phone");
+ensure_column($conn, 'teachers', 'status',  "ENUM('active','inactive') DEFAULT 'active' AFTER subject");
+
+/* students — transfer tracking columns (safely) */
+ensure_column($conn, 'students', 'is_transferred', "TINYINT(1) NOT NULL DEFAULT 0 AFTER status");
+ensure_column($conn, 'students', 'transferred_at', "DATETIME DEFAULT NULL AFTER is_transferred");
+ensure_column($conn, 'students', 'transferred_to', "VARCHAR(180) DEFAULT NULL AFTER transferred_at");
 
 /*
 |--------------------------------------------------------------------------
 | LOAD CLASS (school-scoped)
 |--------------------------------------------------------------------------
+| FIX: prefer class_teacher_id (used by school-classes.php) and fall back
+| to teacher_id so both pages agree on the current teacher.
 */
 $class_id = (int)($_GET['id'] ?? 0);
 if ($class_id <= 0) {
@@ -65,7 +105,9 @@ $class = null;
 $cstmt = mysqli_prepare($conn, "
     SELECT c.*, t.name AS teacher_name, t.email AS teacher_email, t.phone AS teacher_phone, t.subject AS teacher_subject
     FROM classes c
-    LEFT JOIN teachers t ON t.id = c.teacher_id AND t.school_id = c.school_id
+    LEFT JOIN teachers t
+      ON t.id = COALESCE(NULLIF(c.class_teacher_id, 0), c.teacher_id)
+     AND t.school_id = c.school_id
     WHERE c.id = ? AND c.school_id = ?
     LIMIT 1
 ");
@@ -90,7 +132,7 @@ if (!empty($class['section'])) $full_class_label .= ' ' . $class['section'];
 
 /*
 |--------------------------------------------------------------------------
-| SEARCH / FILTER (for on-screen list AND for the report)
+| SEARCH / FILTER
 |--------------------------------------------------------------------------
 */
 $q          = trim($_GET['q'] ?? '');
@@ -100,7 +142,7 @@ $export     = $_GET['export'] ?? '';
 
 /*
 |--------------------------------------------------------------------------
-| SUMMARY STATS (always for the whole class — unfiltered)
+| SUMMARY STATS
 |--------------------------------------------------------------------------
 */
 function stat_count($conn, $school_id, $class_id, $where_extra = '', $types_extra = '', $params_extra = []) {
@@ -130,7 +172,7 @@ $female_pct = $total_all > 0 ? round(($total_female / $total_all) * 100, 1) : 0;
 
 /*
 |--------------------------------------------------------------------------
-| BUILD STUDENTS QUERY (with filters applied)
+| BUILD STUDENTS QUERY — use CONCAT(first_name, ' ', last_name)
 |--------------------------------------------------------------------------
 */
 $where  = ["s.school_id = ?", "s.class_id = ?"];
@@ -138,7 +180,7 @@ $params = [$school_id, $class_id];
 $types  = "ii";
 
 if ($q !== '') {
-    $where[] = "(s.name LIKE ? OR s.student_code LIKE ? OR s.index_number LIKE ? OR s.email LIKE ? OR s.phone LIKE ? OR s.father_name LIKE ? OR s.mother_name LIKE ? OR s.guardian_name LIKE ? OR s.id_number LIKE ?)";
+    $where[] = "(CONCAT(s.first_name,' ',s.last_name) LIKE ? OR s.student_code LIKE ? OR s.index_number LIKE ? OR s.email LIKE ? OR s.phone LIKE ? OR s.father_name LIKE ? OR s.mother_name LIKE ? OR s.guardian_name LIKE ? OR s.id_number LIKE ?)";
     $like = "%{$q}%";
     for ($i = 0; $i < 9; $i++) { $params[] = $like; $types .= "s"; }
 }
@@ -154,7 +196,10 @@ if (in_array($status_filter, ['active','inactive'], true)) {
 }
 
 $students = [];
-$sql = "SELECT s.* FROM students s WHERE " . implode(" AND ", $where) . " ORDER BY s.name ASC";
+$sql = "SELECT s.*, CONCAT(COALESCE(s.first_name,''), ' ', COALESCE(s.last_name,'')) AS name
+        FROM students s
+        WHERE " . implode(" AND ", $where) . "
+        ORDER BY name ASC";
 $stmt = mysqli_prepare($conn, $sql);
 if ($stmt) {
     mysqli_stmt_bind_param($stmt, $types, ...$params);
@@ -168,8 +213,7 @@ $filtered_count = count($students);
 
 /*
 |--------------------------------------------------------------------------
-| EXPORT EXCEL — based on current filter
-| Filename includes the class name for clarity.
+| EXPORT EXCEL
 |--------------------------------------------------------------------------
 */
 if ($export === 'excel') {
@@ -214,7 +258,6 @@ if ($export === 'excel') {
     </head>
     <body>
 
-        <!-- HEADER -->
         <div class="title"><?= htmlspecialchars($school_name); ?> — Students Report — <?= htmlspecialchars($full_class_label); ?></div>
         <div class="subtitle">
             Level: <?= htmlspecialchars($level_map[$class['level']] ?? $class['level']); ?>
@@ -234,7 +277,6 @@ if ($export === 'excel') {
             · Generated: <?= date('d M Y, H:i'); ?>
         </div>
 
-        <!-- SUMMARY -->
         <div class="section-title">Class Summary</div>
         <table class="meta">
             <tr>
@@ -254,7 +296,6 @@ if ($export === 'excel') {
             </tr>
         </table>
 
-        <!-- STUDENT LIST -->
         <div class="section-title">Students (<?= $filtered_count; ?> shown)</div>
         <table>
             <thead>
@@ -287,7 +328,7 @@ if ($export === 'excel') {
                 <tr class="<?= $i % 2 === 0 ? 'alt' : ''; ?>">
                     <td class="center"><?= $i++; ?></td>
                     <td class="as-text"><?= htmlspecialchars($s['student_code'] ?: ('STD-' . str_pad($s['id'], 5, '0', STR_PAD_LEFT))); ?></td>
-                    <td><?= htmlspecialchars($s['name']); ?></td>
+                    <td><?= htmlspecialchars(trim($s['name'])); ?></td>
                     <td class="center"><?= htmlspecialchars($s['sex'] ?: ''); ?></td>
                     <td class="as-text"><?= htmlspecialchars($s['dob'] ?: ''); ?></td>
                     <td class="as-text"><?= htmlspecialchars($s['index_number'] ?: ''); ?></td>
@@ -438,7 +479,6 @@ if (isset($_GET['error'])) { $flash_message = urldecode($_GET['error']); $flash_
         .alert-error { background: var(--danger-light); color:#dc2626; border:1px solid rgba(239,68,68,0.25); }
         [data-theme="dark"] .alert-error { color:#f87171; }
 
-        /* Class hero */
         .class-hero {
             background: var(--bg-card);
             border:1px solid var(--border-color);
@@ -483,7 +523,6 @@ if (isset($_GET['error'])) { $flash_message = urldecode($_GET['error']); $flash_
         [data-theme="dark"] .pill.teal   { color: #2dd4bf; }
         [data-theme="dark"] .pill.pink   { color: #f9a8d4; }
 
-        /* Summary cards */
         .stats-grid {
             display:grid;
             grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -534,7 +573,6 @@ if (isset($_GET['error'])) { $flash_message = urldecode($_GET['error']); $flash_
         .stat-info .l { font-size: 12.5px; color: var(--text-muted); margin-top: 3px; font-weight: 500; }
         .stat-info .s { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
 
-        /* Teacher card */
         .teacher-card {
             background: var(--bg-card);
             border:1px solid var(--border-color);
@@ -572,7 +610,6 @@ if (isset($_GET['error'])) { $flash_message = urldecode($_GET['error']); $flash_
         .btn.export { background: var(--bg-alt); border-color: var(--border-color); color: var(--text-secondary); font-size:13px; padding: 10px 16px; }
         .btn.export:hover { border-color: var(--success); color: var(--success); }
 
-        /* Filters */
         .filters {
             background: var(--bg-card);
             border:1px solid var(--border-color);
@@ -603,7 +640,6 @@ if (isset($_GET['error'])) { $flash_message = urldecode($_GET['error']); $flash_
             box-shadow: 0 0 0 3px rgba(37,99,235,0.1);
         }
 
-        /* Students table */
         .students-card {
             background: var(--bg-card);
             border: 1px solid var(--border-color);
@@ -652,11 +688,21 @@ if (isset($_GET['error'])) { $flash_message = urldecode($_GET['error']); $flash_
         tbody tr:last-child td { border-bottom: none; }
 
         .st-cell { display: flex; align-items: center; gap: 12px; }
+        .st-photo {
+            width: 46px; height: 46px; border-radius: 50%;
+            object-fit: cover;
+            border: 2px solid var(--border-color);
+            background: var(--bg-alt);
+            display: block;
+            flex-shrink: 0;
+        }
         .st-avatar {
-            width: 40px; height: 40px; border-radius: 50%;
-            background: linear-gradient(135deg,#2563eb,#7c3aed);
-            color: #fff; display: flex; align-items: center; justify-content: center;
-            font-family: 'Poppins', sans-serif; font-size: 13.5px; font-weight: 700;
+            width: 46px; height: 46px; border-radius: 50%;
+            background: var(--bg-alt);
+            border: 2px dashed var(--border-color);
+            color: var(--text-muted);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 16px;
             flex-shrink: 0;
         }
         .st-info .n { font-weight: 600; font-size: 14px; }
@@ -674,7 +720,6 @@ if (isset($_GET['error'])) { $flash_message = urldecode($_GET['error']); $flash_
             background: rgba(59,130,246,0.15);
         }
 
-        /* Three-dot action menu */
         .action-menu-wrap { position: relative; display: inline-block; }
         .action-dots {
             width: 34px; height: 34px; border-radius: 8px;
@@ -751,9 +796,9 @@ if (isset($_GET['error'])) { $flash_message = urldecode($_GET['error']); $flash_
             <a href="school-events.php" class="nav-item"><i class="fas fa-calendar-alt nav-icon"></i> Events</a>
             <div class="nav-section-title">System</div>
             <a href="school-reports.php" class="nav-item active"><i class="fas fa-chart-line nav-icon"></i> Reports</a>
+            <a href="academic-reports.php" class="nav-item"><i class="fas fa-file-alt nav-icon"></i> Academic Reports</a>
             <a href="school-settings.php" class="nav-item"><i class="fas fa-cog nav-icon"></i> Settings</a>
-            <a href="school-applications.php" class="nav-item"><i class="fas fa-user-plus nav-icon"></i> Applications</a>
-            <a href="school-marks.php" class="nav-item"><i class="fas fa-clipboard-list nav-icon"></i> Marks</a>
+            
         </nav>
         <div class="sidebar-profile">
             <div class="sidebar-avatar"><?= htmlspecialchars($initials); ?></div>
@@ -794,7 +839,6 @@ if (isset($_GET['error'])) { $flash_message = urldecode($_GET['error']); $flash_
                 </div>
             <?php endif; ?>
 
-            <!-- CLASS HERO -->
             <?php
                 $init = "";
                 foreach (explode(" ", trim($full_class_label)) as $p) {
@@ -825,7 +869,6 @@ if (isset($_GET['error'])) { $flash_message = urldecode($_GET['error']); $flash_
                 </div>
             </div>
 
-            <!-- SUMMARY STATS -->
             <div class="stats-grid">
                 <div class="stat-card slate">
                     <div class="stat-icon slate"><i class="fas fa-users"></i></div>
@@ -873,7 +916,6 @@ if (isset($_GET['error'])) { $flash_message = urldecode($_GET['error']); $flash_
                 </div>
             </div>
 
-            <!-- TEACHER CARD -->
             <?php if ($class['teacher_name']): ?>
                 <div class="teacher-card assigned">
                     <div class="t-left">
@@ -925,7 +967,6 @@ if (isset($_GET['error'])) { $flash_message = urldecode($_GET['error']); $flash_
                 </div>
             <?php endif; ?>
 
-            <!-- FILTERS -->
             <form method="GET" action="school-class-view.php" class="filters">
                 <input type="hidden" name="id" value="<?= (int)$class_id; ?>">
 
@@ -956,7 +997,6 @@ if (isset($_GET['error'])) { $flash_message = urldecode($_GET['error']); $flash_
                 <a href="school-class-view.php?id=<?= (int)$class_id; ?>" class="btn"><i class="fas fa-rotate"></i> Reset</a>
             </form>
 
-            <!-- STUDENT LIST -->
             <div class="students-card">
                 <div class="students-card-head">
                     <h3><i class="fas fa-user-graduate"></i> Students in <?= htmlspecialchars($full_class_label); ?></h3>
@@ -981,19 +1021,23 @@ if (isset($_GET['error'])) { $flash_message = urldecode($_GET['error']); $flash_
                             </thead>
                             <tbody>
                                 <?php foreach ($students as $s):
-                                    $si = "";
-                                    foreach (explode(" ", trim($s['name'])) as $p) {
-                                        if ($p !== "") { $si .= strtoupper($p[0]); if (strlen($si) >= 2) break; }
-                                    }
-                                    if ($si === "") $si = "S";
+                                    $displayName = trim(($s['first_name'] ?? '') . ' ' . ($s['last_name'] ?? ''));
+                                    if ($displayName === '') $displayName = $s['name'] ?? '';
+
+                                    $rawPhoto = $s['photo'] ?? ($s['avatar'] ?? ($s['picture'] ?? ($s['image'] ?? ($s['profile_photo'] ?? ''))));
+                                    $purl = student_photo_url($rawPhoto);
                                     $code = $s['student_code'] ?: ('STD-' . str_pad($s['id'], 5, '0', STR_PAD_LEFT));
                                 ?>
                                     <tr>
                                         <td>
                                             <div class="st-cell">
-                                                <div class="st-avatar"><?= htmlspecialchars($si); ?></div>
+                                                <?php if ($purl !== ''): ?>
+                                                    <img class="st-photo" src="<?= htmlspecialchars($purl); ?>" alt="<?= htmlspecialchars($displayName); ?>">
+                                                <?php else: ?>
+                                                    <div class="st-avatar"><i class="fas fa-user"></i></div>
+                                                <?php endif; ?>
                                                 <div class="st-info">
-                                                    <div class="n"><?= htmlspecialchars($s['name']); ?></div>
+                                                    <div class="n"><?= htmlspecialchars($displayName); ?></div>
                                                     <div class="s">
                                                         <?php if (!empty($s['index_number'])): ?>
                                                             <span style="font-family:'Courier New',monospace;">#<?= htmlspecialchars($s['index_number']); ?></span>
@@ -1050,7 +1094,7 @@ if (isset($_GET['error'])) { $flash_message = urldecode($_GET['error']); $flash_
                                                         <i class="fas fa-right-left" style="color:var(--warning);"></i>
                                                         <span class="lbl">Transfer Student</span>
                                                     </a>
-                                                    <a href="javascript:void(0)" class="danger" onclick="confirmDelete(<?= (int)$s['id']; ?>, '<?= htmlspecialchars(addslashes($s['name'])); ?>')">
+                                                    <a href="javascript:void(0)" class="danger" onclick="confirmDelete(<?= (int)$s['id']; ?>, '<?= htmlspecialchars(addslashes($displayName)); ?>')">
                                                         <i class="fas fa-trash-alt"></i>
                                                         <span class="lbl">Delete</span>
                                                     </a>
@@ -1086,24 +1130,24 @@ if (isset($_GET['error'])) { $flash_message = urldecode($_GET['error']); $flash_
 </div>
 
 <script>
-    // THEME
     (function () {
         const html = document.documentElement;
         const toggle = document.getElementById('themeToggle');
         const icon = toggle.querySelector('i');
         function applyTheme(theme) {
             html.setAttribute('data-theme', theme);
-            localStorage.setItem('educbridge-theme', theme);
+            try { localStorage.setItem('educbridge-theme', theme); } catch (e) {}
             if (theme === 'dark') { icon.classList.remove('fa-moon'); icon.classList.add('fa-sun'); }
             else { icon.classList.remove('fa-sun'); icon.classList.add('fa-moon'); }
         }
-        applyTheme(localStorage.getItem('educbridge-theme') || 'light');
+        let saved = 'light';
+        try { saved = localStorage.getItem('educbridge-theme') || 'light'; } catch (e) {}
+        applyTheme(saved);
         toggle.addEventListener('click', function () {
             applyTheme(html.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
         });
     })();
 
-    // SIDEBAR
     (function () {
         const hamburger = document.getElementById('hamburger');
         const sidebar = document.getElementById('sidebar');
@@ -1116,7 +1160,6 @@ if (isset($_GET['error'])) { $flash_message = urldecode($_GET['error']); $flash_
         overlay.addEventListener('click', closeSidebar);
     })();
 
-    // ACTION MENU
     function toggleActionMenu(btn) {
         document.querySelectorAll('.action-dropdown.show').forEach(function (d) {
             if (d !== btn.nextElementSibling) d.classList.remove('show');

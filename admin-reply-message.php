@@ -105,7 +105,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             $smtp_host       = "smtp.gmail.com";
             $smtp_port       = 587;
             $smtp_username   = "info.dngroup1@gmail.com";
-            $smtp_password   = "rsxm dxju dnvp yleu";
+            $smtp_password   = "onbn hyni xjad cnmi";
             $smtp_from_email = "info.dngroup1@gmail.com";
             $smtp_from_name  = "Educ Bridge";
 

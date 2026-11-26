@@ -196,7 +196,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'resen
                     $mail->Host       = "smtp.gmail.com";
                     $mail->SMTPAuth   = true;
                     $mail->Username   = "info.dngroup1@gmail.com";
-                    $mail->Password   = "rsxm dxju dnvp yleu";
+                    $mail->Password   = "onbn hyni xjad cnmi";
                     $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
                     $mail->Port       = 587;
 

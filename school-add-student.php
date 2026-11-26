@@ -59,32 +59,41 @@ CREATE TABLE IF NOT EXISTS students (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 ");
 
-/* Safe migrations for older tables */
-$alters = [
-    "ALTER TABLE students ADD COLUMN student_code VARCHAR(40) DEFAULT NULL AFTER school_id",
-    "ALTER TABLE students ADD COLUMN id_number VARCHAR(60) DEFAULT NULL AFTER dob",
-    "ALTER TABLE students ADD COLUMN has_disability TINYINT(1) NOT NULL DEFAULT 0 AFTER id_number",
-    "ALTER TABLE students ADD COLUMN disability_details TEXT DEFAULT NULL AFTER has_disability",
-    "ALTER TABLE students ADD COLUMN father_name VARCHAR(150) DEFAULT NULL AFTER disability_details",
-    "ALTER TABLE students ADD COLUMN father_email VARCHAR(150) DEFAULT NULL AFTER father_name",
-    "ALTER TABLE students ADD COLUMN father_phone VARCHAR(30) DEFAULT NULL AFTER father_email",
-    "ALTER TABLE students ADD COLUMN mother_name VARCHAR(150) DEFAULT NULL AFTER father_phone",
-    "ALTER TABLE students ADD COLUMN mother_email VARCHAR(150) DEFAULT NULL AFTER mother_name",
-    "ALTER TABLE students ADD COLUMN mother_phone VARCHAR(30) DEFAULT NULL AFTER mother_email",
-    "ALTER TABLE students ADD COLUMN last_marks_pct DECIMAL(5,2) DEFAULT NULL AFTER previous_school",
-    "ALTER TABLE students ADD COLUMN academic_level ENUM('Nursery','Primary','O_Level','A_Level') DEFAULT NULL AFTER last_marks_pct",
-    "ALTER TABLE students ADD COLUMN academic_year VARCHAR(20) DEFAULT NULL AFTER academic_level",
-    "ALTER TABLE students ADD COLUMN term ENUM('term_1','term_2','term_3') DEFAULT NULL AFTER academic_year",
-    "ALTER TABLE students ADD COLUMN year_of_study VARCHAR(60) DEFAULT NULL AFTER term",
-    "ALTER TABLE students ADD COLUMN country VARCHAR(80) DEFAULT 'Rwanda' AFTER year_of_study",
-    "ALTER TABLE students ADD COLUMN province VARCHAR(80) DEFAULT NULL AFTER country",
-    "ALTER TABLE students ADD COLUMN district VARCHAR(80) DEFAULT NULL AFTER province",
-    "ALTER TABLE students ADD COLUMN sector VARCHAR(80) DEFAULT NULL AFTER district",
-    "ALTER TABLE students ADD COLUMN cell VARCHAR(80) DEFAULT NULL AFTER sector",
-    "ALTER TABLE students ADD COLUMN village VARCHAR(80) DEFAULT NULL AFTER cell",
-    "ALTER TABLE students ADD COLUMN address_line VARCHAR(255) DEFAULT NULL AFTER village",
-];
-foreach ($alters as $sql) @mysqli_query($conn, $sql);
+// Safely check and add missing columns to prevent fatal errors
+function safe_add_column($conn, $table, $column, $definition) {
+    $check = @mysqli_query($conn, "SHOW COLUMNS FROM `$table` LIKE '$column'");
+    if ($check && mysqli_num_rows($check) === 0) {
+        @mysqli_query($conn, "ALTER TABLE `$table` ADD COLUMN `$column` $definition");
+    }
+}
+
+safe_add_column($conn, 'students', 'student_code', "VARCHAR(40) DEFAULT NULL AFTER school_id");
+safe_add_column($conn, 'students', 'id_number', "VARCHAR(60) DEFAULT NULL AFTER dob");
+safe_add_column($conn, 'students', 'has_disability', "TINYINT(1) NOT NULL DEFAULT 0 AFTER id_number");
+safe_add_column($conn, 'students', 'disability_details', "TEXT DEFAULT NULL AFTER has_disability");
+safe_add_column($conn, 'students', 'father_name', "VARCHAR(150) DEFAULT NULL AFTER disability_details");
+safe_add_column($conn, 'students', 'father_email', "VARCHAR(150) DEFAULT NULL AFTER father_name");
+safe_add_column($conn, 'students', 'father_phone', "VARCHAR(30) DEFAULT NULL AFTER father_email");
+safe_add_column($conn, 'students', 'mother_name', "VARCHAR(150) DEFAULT NULL AFTER father_phone");
+safe_add_column($conn, 'students', 'mother_email', "VARCHAR(150) DEFAULT NULL AFTER mother_name");
+safe_add_column($conn, 'students', 'mother_phone', "VARCHAR(30) DEFAULT NULL AFTER mother_email");
+safe_add_column($conn, 'students', 'last_marks_pct', "DECIMAL(5,2) DEFAULT NULL AFTER previous_school");
+safe_add_column($conn, 'students', 'academic_level', "ENUM('Nursery','Primary','O_Level','A_Level') DEFAULT NULL AFTER last_marks_pct");
+safe_add_column($conn, 'students', 'academic_year', "VARCHAR(20) DEFAULT NULL AFTER academic_level");
+safe_add_column($conn, 'students', 'term', "ENUM('term_1','term_2','term_3') DEFAULT NULL AFTER academic_year");
+safe_add_column($conn, 'students', 'year_of_study', "VARCHAR(60) DEFAULT NULL AFTER term");
+safe_add_column($conn, 'students', 'country', "VARCHAR(80) DEFAULT 'Rwanda' AFTER year_of_study");
+safe_add_column($conn, 'students', 'province', "VARCHAR(80) DEFAULT NULL AFTER country");
+safe_add_column($conn, 'students', 'district', "VARCHAR(80) DEFAULT NULL AFTER province");
+safe_add_column($conn, 'students', 'sector', "VARCHAR(80) DEFAULT NULL AFTER district");
+safe_add_column($conn, 'students', 'cell', "VARCHAR(80) DEFAULT NULL AFTER sector");
+safe_add_column($conn, 'students', 'village', "VARCHAR(80) DEFAULT NULL AFTER cell");
+safe_add_column($conn, 'students', 'address_line', "VARCHAR(255) DEFAULT NULL AFTER village");
+safe_add_column($conn, 'students', 'index_number', "VARCHAR(60) DEFAULT NULL AFTER guardian_phone");
+safe_add_column($conn, 'students', 'guardian_name', "VARCHAR(150) DEFAULT NULL AFTER mother_phone");
+safe_add_column($conn, 'students', 'guardian_email', "VARCHAR(150) DEFAULT NULL AFTER guardian_name");
+safe_add_column($conn, 'students', 'guardian_phone', "VARCHAR(30) DEFAULT NULL AFTER guardian_email");
+
 
 /*
 |--------------------------------------------------------------------------
@@ -109,15 +118,15 @@ CREATE TABLE IF NOT EXISTS classes (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 ");
 
-@mysqli_query($conn, "ALTER TABLE classes ADD COLUMN year_of_study VARCHAR(60) DEFAULT NULL AFTER level");
-@mysqli_query($conn, "ALTER TABLE classes ADD COLUMN section VARCHAR(20) DEFAULT NULL AFTER academic_year");
+safe_add_column($conn, 'classes', 'year_of_study', "VARCHAR(60) DEFAULT NULL AFTER level");
+safe_add_column($conn, 'classes', 'academic_year', "VARCHAR(20) DEFAULT NULL AFTER year_of_study");
+safe_add_column($conn, 'classes', 'section', "VARCHAR(20) DEFAULT NULL AFTER academic_year");
+
 
 /*
 |--------------------------------------------------------------------------
 | AUTO-CREATE / MIGRATE custom_year_of_study TABLE
 |--------------------------------------------------------------------------
-| Saves user-typed "Year of Study" values so they appear as suggestions
-| next time, scoped per school + level.
 */
 @mysqli_query($conn, "
 CREATE TABLE IF NOT EXISTS custom_year_of_study (
@@ -135,9 +144,6 @@ CREATE TABLE IF NOT EXISTS custom_year_of_study (
 |--------------------------------------------------------------------------
 | AUTO-CREATE / MIGRATE custom_classes TABLE
 |--------------------------------------------------------------------------
-| Saves user-typed "Class names" (e.g. "Primary 6 B") that are not yet in
-| the classes table, scoped per school + level + year_of_study + academic_year.
-| When a matching class appears in the classes table, that class is used instead.
 */
 @mysqli_query($conn, "
 CREATE TABLE IF NOT EXISTS custom_classes (
@@ -199,7 +205,6 @@ $countries = ['Rwanda','Uganda','Tanzania','Burundi','Kenya','DR Congo','South S
 $level_map = ['Nursery'=>'Nursery','Primary'=>'Primary','O_Level'=>"O' Level",'A_Level'=>"A' Level"];
 $term_labels = ['term_1'=>'Term 1','term_2'=>'Term 2','term_3'=>'Term 3'];
 
-/* Preset suggestions per level (the user can still type custom values) */
 $preset_year_of_study = [
     'Nursery' => ['Nursery 1','Nursery 2','Nursery 3'],
     'Primary' => ['Primary 1','Primary 2','Primary 3','Primary 4','Primary 5','Primary 6'],
@@ -210,7 +215,7 @@ $preset_year_of_study = [
 /* -------------------------------------------------------------------------
 | Load saved custom "Year of Study" values for this school
 | ------------------------------------------------------------------------- */
-$saved_year_of_study = []; // ['Primary' => ['Primary 1', 'Primary 6', ...], ...]
+$saved_year_of_study = [];
 $q_yos = mysqli_prepare($conn, "SELECT level, label FROM custom_year_of_study WHERE school_id = ? ORDER BY label ASC");
 if ($q_yos) {
     mysqli_stmt_bind_param($q_yos, "i", $school_id);
@@ -223,7 +228,7 @@ if ($q_yos) {
 }
 
 /* -------------------------------------------------------------------------
-| Load classes for this school (used to build the Class dropdown)
+| Load classes for this school (used to build the Class dropdown by level)
 | ------------------------------------------------------------------------- */
 $classes_all = [];
 $cstmt = mysqli_prepare($conn, "
@@ -251,7 +256,6 @@ rsort($years_in_classes);
 
 /* -------------------------------------------------------------------------
 | Load saved custom classes for this school
-| (for dropdown building — only used where they don't collide with real classes)
 | ------------------------------------------------------------------------- */
 $custom_classes = [];
 $q_cc = mysqli_prepare($conn, "
@@ -265,8 +269,12 @@ if ($q_cc) {
     mysqli_stmt_execute($q_cc);
     $r = mysqli_stmt_get_result($q_cc);
     while ($row = mysqli_fetch_assoc($r)) {
-        $key = $row['level'] . '|' . ($row['year_of_study'] ?? '') . '|' . ($row['academic_year'] ?? '');
-        $custom_classes[$key][] = $row['class_label'];
+        $custom_classes[] = [
+            'level'         => $row['level'],
+            'year_of_study' => $row['year_of_study'] ?? '',
+            'academic_year' => $row['academic_year'] ?? '',
+            'class_label'   => $row['class_label'],
+        ];
     }
     mysqli_stmt_close($q_cc);
 }
@@ -325,8 +333,12 @@ function generate_student_code($conn, $school_id) {
 |--------------------------------------------------------------------------
 */
 function find_duplicate($conn, $school_id, $name, $dob, $index_number, $id_number) {
-    $sql = "SELECT id, student_code, name FROM students WHERE school_id = ? AND (
-        (name = ? AND (dob = ? OR (dob IS NULL AND ? IS NULL)))
+    $has_name_col = false;
+    $chk = @mysqli_query($conn, "SHOW COLUMNS FROM students LIKE 'name'");
+    if ($chk && mysqli_num_rows($chk) > 0) $has_name_col = true;
+
+    $sql = "SELECT id, student_code, " . ($has_name_col ? "name" : "CONCAT(first_name, ' ', last_name) as name") . " FROM students WHERE school_id = ? AND (
+        (" . ($has_name_col ? "name" : "CONCAT(first_name, ' ', last_name)") . " = ? AND (dob = ? OR (dob IS NULL AND ? IS NULL)))
     ";
     $params = [$school_id, $name, $dob, $dob];
     $types  = "isss";
@@ -371,13 +383,6 @@ function save_custom_year_of_study($conn, $school_id, $level, $label) {
 |--------------------------------------------------------------------------
 | HELPER: Find or create the class for the chosen level + year_of_study + academic_year
 |--------------------------------------------------------------------------
-| Returns the class_id, or null.
-|
-|   1. If a class already exists with the same level + year_of_study + academic_year
-|      AND (optionally) same class_name, use it.
-|   2. Otherwise, create a new class row and return the new id.
-|
-| The typed class_name is used as-is (e.g. "Primary 6 B").
 */
 function find_or_create_class($conn, $school_id, $level, $year_of_study, $academic_year, $class_name) {
     $level         = trim((string)$level);
@@ -387,13 +392,13 @@ function find_or_create_class($conn, $school_id, $level, $year_of_study, $academ
 
     if ($level === '' || $class_name === '') return null;
 
-    // Try to find an existing class with the same combo
+    // 1. Exact match on level + year_of_study + academic_year + class_name
     $sql = "SELECT id FROM classes
             WHERE school_id = ?
               AND level = ?
               AND (year_of_study = ? OR (year_of_study IS NULL AND ? = ''))
               AND (academic_year = ? OR (academic_year IS NULL AND ? = ''))
-              AND class_name = ?
+              AND LOWER(TRIM(class_name)) = LOWER(?)
             LIMIT 1";
     $stmt = mysqli_prepare($conn, $sql);
     if ($stmt) {
@@ -409,6 +414,24 @@ function find_or_create_class($conn, $school_id, $level, $year_of_study, $academ
             return (int)$row['id'];
         }
         mysqli_stmt_close($stmt);
+    }
+
+    // 2. Match by level + class_name within the school
+    $sql2 = "SELECT id FROM classes
+             WHERE school_id = ?
+               AND level = ?
+               AND LOWER(TRIM(class_name)) = LOWER(?)
+             LIMIT 1";
+    $stmt2 = mysqli_prepare($conn, $sql2);
+    if ($stmt2) {
+        mysqli_stmt_bind_param($stmt2, "iss", $school_id, $level, $class_name);
+        mysqli_stmt_execute($stmt2);
+        $r2 = mysqli_stmt_get_result($stmt2);
+        if ($row2 = mysqli_fetch_assoc($r2)) {
+            mysqli_stmt_close($stmt2);
+            return (int)$row2['id'];
+        }
+        mysqli_stmt_close($stmt2);
     }
 
     // Not found — create it
@@ -566,15 +589,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $student_code = generate_student_code($conn, $school_id);
 
-        /*
-         * Resolve the final class_id.
-         *
-         * Order of preference:
-         *   1. If the user picked an existing class from the dropdown
-         *      (class_id > 0 and that class matches the combo), use it.
-         *   2. Otherwise, if the user typed a class name, find or create it.
-         *   3. Otherwise leave class_id = NULL.
-         */
         $final_class_id = null;
 
         if ((int)$form['class_id'] > 0) {
@@ -585,7 +599,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $chk_res = mysqli_stmt_get_result($chk);
             if ($chk_row = mysqli_fetch_assoc($chk_res)) {
                 $final_class_id = (int)$chk_row['id'];
-                // Remember this combo for future students
                 save_custom_class_label(
                     $conn, $school_id,
                     $chk_row['level'],
@@ -630,111 +643,74 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $marks_val = $form['last_marks_pct'] !== '' ? (float)$form['last_marks_pct'] : null;
             $disability_details = $form['has_disability'] === 1 ? $form['disability_details'] : null;
 
-            $ins = mysqli_prepare($conn, "
-                INSERT INTO students
-                  (school_id, student_code, class_id, name, email, phone, sex, dob,
-                   id_number, has_disability, disability_details,
-                   father_name, father_email, father_phone,
-                   mother_name, mother_email, mother_phone,
-                   guardian_name, guardian_email, guardian_phone,
-                   index_number, previous_school, last_marks_pct,
-                   academic_level, academic_year, term, year_of_study,
-                   country, province, district, sector, cell, village, address_line,
-                   status)
-                VALUES
-                  (?, ?, ?, ?, ?, ?, ?, ?,
-                   ?, ?, ?,
-                   ?, ?, ?,
-                   ?, ?, ?,
-                   ?, ?, ?,
-                   ?, ?, ?,
-                   ?, ?, ?, ?,
-                   ?, ?, ?, ?, ?, ?, ?,
-                   ?)
-            ");
+            $has_name_col = false;
+            $chk = @mysqli_query($conn, "SHOW COLUMNS FROM students LIKE 'name'");
+            if ($chk && mysqli_num_rows($chk) > 0) $has_name_col = true;
+
+            $has_first_name = false;
+            $chk = @mysqli_query($conn, "SHOW COLUMNS FROM students LIKE 'first_name'");
+            if ($chk && mysqli_num_rows($chk) > 0) $has_first_name = true;
+
+            $name_parts = explode(' ', trim($form['name']), 2);
+            $fname = $name_parts[0];
+            $lname = $name_parts[1] ?? '';
+
+            $cols = ['school_id', 'student_code', 'class_id', 'email', 'phone', 'sex', 'dob',
+                'id_number', 'has_disability', 'disability_details',
+                'father_name', 'father_email', 'father_phone',
+                'mother_name', 'mother_email', 'mother_phone',
+                'guardian_name', 'guardian_email', 'guardian_phone',
+                'index_number', 'previous_school', 'last_marks_pct',
+                'academic_level', 'academic_year', 'term', 'year_of_study',
+                'country', 'province', 'district', 'sector', 'cell', 'village', 'address_line',
+                'status'];
+
+            $email_placeholder = null;
+            $phone_placeholder = null;
+
+            $vals = [$school_id, $student_code, $final_class_id, $email_placeholder, $phone_placeholder, $form['sex'], $dob_val,
+                $form['id_number'], $form['has_disability'], $disability_details,
+                $form['father_name'], $form['father_email'], $form['father_phone'],
+                $form['mother_name'], $form['mother_email'], $form['mother_phone'],
+                $form['guardian_name'], $form['guardian_email'], $form['guardian_phone'],
+                $form['index_number'], $form['previous_school'], $marks_val,
+                $form['academic_level'], $form['academic_year'], $form['term'], $form['year_of_study'],
+                $form['country'], $form['province'], $form['district'], $form['sector'], $form['cell'], $form['village'], $form['address_line'],
+                $form['status']];
+
+            $types = 'i'; $types .= 's'; $types .= 'i';
+            $types .= 's'; $types .= 's'; $types .= 's'; $types .= 's'; $types .= 's';
+            $types .= 'i'; $types .= 's';
+            $types .= 's'; $types .= 's'; $types .= 's'; $types .= 's'; $types .= 's'; $types .= 's';
+            $types .= 's'; $types .= 's'; $types .= 's';
+            $types .= 's'; $types .= 's'; $types .= 'd';
+            $types .= 's'; $types .= 's'; $types .= 's'; $types .= 's';
+            $types .= 's'; $types .= 's'; $types .= 's'; $types .= 's'; $types .= 's'; $types .= 's'; $types .= 's';
+            $types .= 's';
+
+            if ($has_name_col) {
+                $cols[] = 'name';
+                $vals[] = $form['name'];
+                $types .= 's';
+            }
+            if ($has_first_name) {
+                $cols[] = 'first_name';
+                $vals[] = $fname;
+                $cols[] = 'last_name';
+                $vals[] = $lname;
+                $types .= 'ss';
+            }
+
+            $placeholders = implode(', ', array_fill(0, count($cols), '?'));
+            $sql = "INSERT INTO students (" . implode(', ', $cols) . ") VALUES ($placeholders)";
+
+            $ins = mysqli_prepare($conn, $sql);
 
             if (!$ins) {
                 $message = "Database error: " . mysqli_error($conn);
                 $message_type = "error";
             } else {
-                $email_placeholder = null;
-                $phone_placeholder = null;
-
-                $types = 'i'; // school_id
-                $types .= 's'; // student_code
-                $types .= 'i'; // class_id
-                $types .= 's'; // name
-                $types .= 's'; // email
-                $types .= 's'; // phone
-                $types .= 's'; // sex
-                $types .= 's'; // dob
-                $types .= 's'; // id_number
-                $types .= 'i'; // has_disability
-                $types .= 's'; // disability_details
-                $types .= 's'; // father_name
-                $types .= 's'; // father_email
-                $types .= 's'; // father_phone
-                $types .= 's'; // mother_name
-                $types .= 's'; // mother_email
-                $types .= 's'; // mother_phone
-                $types .= 's'; // guardian_name
-                $types .= 's'; // guardian_email
-                $types .= 's'; // guardian_phone
-                $types .= 's'; // index_number
-                $types .= 's'; // previous_school
-                $types .= 'd'; // last_marks_pct
-                $types .= 's'; // academic_level
-                $types .= 's'; // academic_year
-                $types .= 's'; // term
-                $types .= 's'; // year_of_study
-                $types .= 's'; // country
-                $types .= 's'; // province
-                $types .= 's'; // district
-                $types .= 's'; // sector
-                $types .= 's'; // cell
-                $types .= 's'; // village
-                $types .= 's'; // address_line
-                $types .= 's'; // status
-
-                mysqli_stmt_bind_param(
-                    $ins,
-                    $types,
-                    $school_id,
-                    $student_code,
-                    $final_class_id,
-                    $form['name'],
-                    $email_placeholder,
-                    $phone_placeholder,
-                    $form['sex'],
-                    $dob_val,
-                    $form['id_number'],
-                    $form['has_disability'],
-                    $disability_details,
-                    $form['father_name'],
-                    $form['father_email'],
-                    $form['father_phone'],
-                    $form['mother_name'],
-                    $form['mother_email'],
-                    $form['mother_phone'],
-                    $form['guardian_name'],
-                    $form['guardian_email'],
-                    $form['guardian_phone'],
-                    $form['index_number'],
-                    $form['previous_school'],
-                    $marks_val,
-                    $form['academic_level'],
-                    $form['academic_year'],
-                    $form['term'],
-                    $form['year_of_study'],
-                    $form['country'],
-                    $form['province'],
-                    $form['district'],
-                    $form['sector'],
-                    $form['cell'],
-                    $form['village'],
-                    $form['address_line'],
-                    $form['status']
-                );
+                mysqli_stmt_bind_param($ins, $types, ...$vals);
 
                 if (mysqli_stmt_execute($ins)) {
                     $new_id = (int)mysqli_insert_id($conn);
@@ -755,29 +731,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 |--------------------------------------------------------------------------
 | BUILD JSON PAYLOADS FOR THE FORM JS
 |--------------------------------------------------------------------------
-| These drive the cascading dropdowns on the client side.
 */
-
-/* Existing classes: indexed by level|year_of_study|academic_year */
-$classes_json = [];
+$classes_list_json = [];
 foreach ($classes_all as $c) {
-    $key = $c['level'] . '|' . ($c['year_of_study'] ?? '') . '|' . ($c['academic_year'] ?? '');
-    $label = $c['class_name'];
-    if (!empty($c['section'])) $label .= ' ' . $c['section'];
-    $classes_json[$key][] = [
-        'id'    => (int)$c['id'],
-        'label' => $label,
+    $base_label = trim((string)$c['class_name']);
+    if (!empty($c['section'])) {
+        $base_label .= ' ' . trim((string)$c['section']);
+    }
+    $classes_list_json[] = [
+        'id'            => (int)$c['id'],
+        'label'         => $base_label,
+        'level'         => (string)($c['level'] ?? ''),
+        'year_of_study' => (string)($c['year_of_study'] ?? ''),
+        'academic_year' => (string)($c['academic_year'] ?? ''),
     ];
 }
 
-/* Saved custom year_of_study per level */
-$saved_yos_json = $saved_year_of_study;
-
-/* Saved custom classes per level|year_of_study|academic_year */
-$saved_custom_classes_json = $custom_classes;
-
-/* Preset year_of_study per level */
-$preset_yos_json = $preset_year_of_study;
+$saved_yos_json             = $saved_year_of_study;
+$saved_custom_classes_json  = $custom_classes;
+$preset_yos_json            = $preset_year_of_study;
 ?>
 <!DOCTYPE html>
 <html lang="en" data-theme="light">
@@ -1068,7 +1040,8 @@ $preset_yos_json = $preset_year_of_study;
             <a href="school-announcements.php" class="nav-item"><i class="fas fa-bullhorn nav-icon"></i> Announcements</a>
             <a href="school-events.php" class="nav-item"><i class="fas fa-calendar-alt nav-icon"></i> Events</a>
             <div class="nav-section-title">System</div>
-            <a href="school-reports.php" class="nav-item active"><i class="fas fa-chart-line nav-icon"></i> Reports</a>
+            <a href="school-reports.php" class="nav-item"><i class="fas fa-chart-line nav-icon"></i> Reports</a>
+            <a href="academic-reports.php" class="nav-item"><i class="fas fa-file-alt nav-icon"></i> Academic Reports</a>
             <a href="school-settings.php" class="nav-item"><i class="fas fa-cog nav-icon"></i> Settings</a>
             <a href="school-applications.php" class="nav-item"><i class="fas fa-user-plus nav-icon"></i> Applications</a>
             <a href="school-marks.php" class="nav-item"><i class="fas fa-clipboard-list nav-icon"></i> Marks</a>
@@ -1336,7 +1309,7 @@ $preset_yos_json = $preset_year_of_study;
                                             </option>
                                         <?php endforeach; ?>
                                     </select>
-                                    <div class="form-help">Nursery, Primary, O' Level or A' Level.</div>
+                                    <div class="form-help">Nursery, Primary, O' Level or A' Level. Classes are fetched for the level you choose.</div>
                                 </div>
                             </div>
 
@@ -1353,7 +1326,7 @@ $preset_yos_json = $preset_year_of_study;
                                     <div class="form-help">Pick a suggestion or type your own. Typed values are saved for future students.</div>
                                 </div>
 
-                                <!-- STEP 4: Term -->
+                                <!-- TERM -->
                                 <div class="form-group">
                                     <label for="term">Term <span class="required">*</span></label>
                                     <select id="term" name="term" required>
@@ -1367,16 +1340,16 @@ $preset_yos_json = $preset_year_of_study;
                                 </div>
                             </div>
 
-                            <!-- STEP 5: Class -->
+                            <!-- STEP 4: Class -->
                             <div class="form-group" style="margin-bottom:0;">
                                 <label for="class_name">4. Class <span class="required">*</span></label>
 
-                                <!-- The select is used when the combo has saved options -->
+                                <!-- Select fetches all classes matching the chosen level (prioritizing Year of Study & Academic Year) -->
                                 <select id="class_select" style="display:none;">
                                     <option value="">— Select class —</option>
                                 </select>
 
-                                <!-- The text input is used when no options exist, or when the user wants a custom value -->
+                                <!-- Text input fallback if no saved classes exist for the chosen level yet -->
                                 <input type="text" id="class_name" name="class_name" maxlength="120"
                                        list="classSuggest"
                                        placeholder="e.g. Primary 6 B"
@@ -1386,11 +1359,10 @@ $preset_yos_json = $preset_year_of_study;
                                 <datalist id="classSuggest"></datalist>
 
                                 <!-- Hidden field carrying the chosen class_id (if any) -->
-                                <input type="hidden" id="class_id" name="class_id" value="0">
+                                <input type="hidden" id="class_id" name="class_id" value="<?= (int)$form['class_id']; ?>">
 
-                                <div class="form-help">
-                                    Choose from the suggestions (saved classes for the selected Year → Level → Year of Study) or type a new class name.
-                                    Typed values are saved and become suggestions next time.
+                                <div class="form-help" id="classHelpText">
+                                    Select an Academic Level above to fetch all classes belonging to that level. You can also type a new class name.
                                 </div>
                             </div>
 
@@ -1576,17 +1548,11 @@ $preset_yos_json = $preset_year_of_study;
     })();
 
     /* ---------------------------------------------------------------------
-     * CASCADING CLASS SELECTION
-     * ---------------------------------------------------------------------
-     * Data comes from PHP:
-     *   - classesByCombo:   { "level|yos|year": [ {id, label}, ... ] }
-     *   - savedYOS:         { "level": ["Primary 1", "Primary 6", ...] }
-     *   - presetYOS:        { "level": ["Primary 1", ...] }
-     *   - savedCustomClasses: { "level|yos|year": ["Primary 6 B", ...] }
+     * LEVEL-BASED CLASS FETCHING & SELECTION
      * ------------------------------------------------------------------- */
-    const CLASSES_BY_COMBO = <?= json_encode($classes_json, JSON_UNESCAPED_UNICODE); ?>;
-    const SAVED_YOS        = <?= json_encode($saved_yos_json, JSON_UNESCAPED_UNICODE); ?>;
-    const PRESET_YOS       = <?= json_encode($preset_yos_json, JSON_UNESCAPED_UNICODE); ?>;
+    const ALL_CLASSES        = <?= json_encode($classes_list_json, JSON_UNESCAPED_UNICODE); ?>;
+    const SAVED_YOS          = <?= json_encode($saved_yos_json, JSON_UNESCAPED_UNICODE); ?>;
+    const PRESET_YOS         = <?= json_encode($preset_yos_json, JSON_UNESCAPED_UNICODE); ?>;
     const SAVED_CUSTOM_CLASSES = <?= json_encode($saved_custom_classes_json, JSON_UNESCAPED_UNICODE); ?>;
 
     const academicYearEl  = document.getElementById('academic_year');
@@ -1598,27 +1564,29 @@ $preset_yos_json = $preset_year_of_study;
     const classNameInput = document.getElementById('class_name');
     const classSuggest   = document.getElementById('classSuggest');
     const classIdHidden  = document.getElementById('class_id');
+    const classHelpText  = document.getElementById('classHelpText');
 
     const sumYear        = document.getElementById('sumYear');
     const sumLevel       = document.getElementById('sumLevel');
     const sumYearOfStudy = document.getElementById('sumYearOfStudy');
     const sumClass       = document.getElementById('sumClass');
 
-    function comboKey(level, yos, year) {
-        return (level || '') + '|' + (yos || '') + '|' + (year || '');
-    }
-
     function refreshYearOfStudyList() {
         const lvl = academicLevelEl.value;
-        // Merge preset + saved, keeping order preset first
         const presets = PRESET_YOS[lvl] || [];
         const saved   = SAVED_YOS[lvl] || [];
+        const fromClasses = ALL_CLASSES
+            .filter(c => !lvl || c.level === lvl)
+            .map(c => c.year_of_study)
+            .filter(Boolean);
+
         const merged  = [];
         const seen    = new Set();
-        presets.concat(saved).forEach(function (v) {
+        presets.concat(fromClasses, saved).forEach(function (v) {
             const s = String(v).trim();
             if (s !== '' && !seen.has(s)) { seen.add(s); merged.push(s); }
         });
+
         yearOfStudyList.innerHTML = '';
         merged.forEach(function (v) {
             const o = document.createElement('option');
@@ -1627,23 +1595,77 @@ $preset_yos_json = $preset_year_of_study;
         });
     }
 
-    /* Refresh the class list + datalist based on the current combo */
+    function getClassesMatchingLevel(level, yos, year) {
+        if (!level) return [];
+
+        const yosNorm  = (yos || '').trim().toLowerCase();
+        const yearNorm = (year || '').trim().toLowerCase();
+
+        // Fetch all classes in the school that match the chosen level
+        const levelClasses = ALL_CLASSES.filter(c => c.level === level);
+
+        // Score/sort so exact matches come first, then same year_of_study, then all other classes in that level
+        return levelClasses
+            .map(function (c, idx) {
+                const cYos  = (c.year_of_study || '').trim().toLowerCase();
+                const cYear = (c.academic_year || '').trim().toLowerCase();
+
+                const exactMatch = (yosNorm !== '' && cYos === yosNorm) && (yearNorm !== '' && cYear === yearNorm);
+                const yosMatch   = (yosNorm !== '' && cYos === yosNorm);
+                const yearMatch  = (yearNorm !== '' && cYear === yearNorm);
+
+                let priority = 3;
+                if (exactMatch) priority = 0;
+                else if (yosMatch) priority = 1;
+                else if (yearMatch) priority = 2;
+
+                const metaParts = [];
+                if (c.year_of_study && (!yosNorm || cYos !== yosNorm)) metaParts.push(c.year_of_study);
+                if (c.academic_year && (!yearNorm || cYear !== yearNorm)) metaParts.push(c.academic_year);
+
+                const optionLabel = metaParts.length > 0
+                    ? `${c.label} (${metaParts.join(' · ')})`
+                    : c.label;
+
+                return {
+                    id: c.id,
+                    rawLabel: c.label,
+                    optionLabel: optionLabel,
+                    priority: priority,
+                    idx: idx,
+                };
+            })
+            .sort(function (a, b) {
+                if (a.priority !== b.priority) return a.priority - b.priority;
+                return a.idx - b.idx;
+            });
+    }
+
     function refreshClassOptions() {
         const year  = academicYearEl.value.trim();
         const level = academicLevelEl.value;
         const yos   = yearOfStudyEl.value.trim();
 
-        const key = comboKey(level, yos, year);
+        const matchingClasses = getClassesMatchingLevel(level, yos, year);
 
-        // 1. Build the suggestion list (datalist) = saved custom classes + real classes
+        // Build datalist suggestions for the chosen level
         const suggestions = [];
         const seen = new Set();
 
-        (SAVED_CUSTOM_CLASSES[key] || []).forEach(function (v) {
-            if (v && !seen.has(v)) { seen.add(v); suggestions.push(v); }
-        });
-        (CLASSES_BY_COMBO[key] || []).forEach(function (c) {
-            if (c && c.label && !seen.has(c.label)) { seen.add(c.label); suggestions.push(c.label); }
+        SAVED_CUSTOM_CLASSES
+            .filter(cc => !level || cc.level === level)
+            .forEach(function (cc) {
+                if (cc.class_label && !seen.has(cc.class_label)) {
+                    seen.add(cc.class_label);
+                    suggestions.push(cc.class_label);
+                }
+            });
+
+        matchingClasses.forEach(function (c) {
+            if (c.rawLabel && !seen.has(c.rawLabel)) {
+                seen.add(c.rawLabel);
+                suggestions.push(c.rawLabel);
+            }
         });
 
         classSuggest.innerHTML = '';
@@ -1653,41 +1675,67 @@ $preset_yos_json = $preset_year_of_study;
             classSuggest.appendChild(o);
         });
 
-        // 2. Build the select (only if we have real classes for this combo)
-        const realClasses = CLASSES_BY_COMBO[key] || [];
-        classSelect.innerHTML = '<option value="">— Select class —</option>';
-        realClasses.forEach(function (c) {
+        // Populate select with all classes matching the chosen level
+        const currentHiddenId = String(classIdHidden.value || '0');
+        const currentTypedVal = classNameInput.value.trim().toLowerCase();
+
+        classSelect.innerHTML = '';
+        const defaultOpt = document.createElement('option');
+        defaultOpt.value = '';
+        defaultOpt.textContent = level
+            ? `— Select class (${matchingClasses.length} found for ${level.replace('_', "' ")}) —`
+            : '— Select academic level first —';
+        classSelect.appendChild(defaultOpt);
+
+        let matchedOptionValue = '';
+        matchingClasses.forEach(function (c) {
             const o = document.createElement('option');
-            o.value = c.id;
-            o.textContent = c.label;
+            o.value = String(c.id);
+            o.dataset.rawLabel = c.rawLabel;
+            o.textContent = c.optionLabel;
+            if (String(c.id) === currentHiddenId || (currentTypedVal !== '' && c.rawLabel.toLowerCase() === currentTypedVal)) {
+                o.selected = true;
+                matchedOptionValue = String(c.id);
+            }
             classSelect.appendChild(o);
         });
 
-        if (realClasses.length > 0) {
-            // Show select, hide text input
+        if (level && matchingClasses.length > 0) {
             classSelect.style.display = '';
+            classSelect.disabled = false;
             classNameInput.style.display = 'none';
             classNameInput.required = false;
-            classSelect.required = false;
+
+            if (matchedOptionValue) {
+                const selectedOpt = classSelect.options[classSelect.selectedIndex];
+                classIdHidden.value = matchedOptionValue;
+                classNameInput.value = selectedOpt ? (selectedOpt.dataset.rawLabel || selectedOpt.textContent.trim()) : classNameInput.value;
+            } else {
+                classIdHidden.value = '0';
+            }
+
+            classHelpText.textContent = `Showing all ${matchingClasses.length} class(es) for ${level.replace('_', "' ")}.`;
         } else {
-            // Show text input
             classSelect.style.display = 'none';
             classNameInput.style.display = '';
             classNameInput.required = true;
-            // Reset hidden class id
             classIdHidden.value = '0';
+
+            classHelpText.textContent = level
+                ? `No saved classes found yet for ${level.replace('_', "' ")}. Type a class name and it will be saved automatically.`
+                : 'Select an Academic Level above to fetch all classes belonging to that level.';
         }
 
         updateSummary();
     }
 
-    /* Called when the user picks a real class from the select */
     function syncFromClassSelect() {
         const val = classSelect.value;
         if (val && val !== '') {
-            // Sync into the text input so the hidden submit path is consistent
             const opt = classSelect.options[classSelect.selectedIndex];
-            if (opt) classNameInput.value = opt.textContent.trim();
+            if (opt) {
+                classNameInput.value = (opt.dataset.rawLabel || opt.textContent).trim();
+            }
             classIdHidden.value = val;
         } else {
             classIdHidden.value = '0';
@@ -1695,17 +1743,19 @@ $preset_yos_json = $preset_year_of_study;
         updateSummary();
     }
 
-    /* When the user types a class name manually */
     classNameInput.addEventListener('input', function () {
-        // If what was typed matches a real class, capture its id
-        const typed = classNameInput.value.trim();
+        const typed = classNameInput.value.trim().toLowerCase();
+        const level = academicLevelEl.value;
         let matchedId = '0';
-        const key = comboKey(academicLevelEl.value, yearOfStudyEl.value.trim(), academicYearEl.value.trim());
-        (CLASSES_BY_COMBO[key] || []).forEach(function (c) {
-            if (c.label.toLowerCase() === typed.toLowerCase()) {
-                matchedId = String(c.id);
-            }
-        });
+
+        ALL_CLASSES
+            .filter(c => !level || c.level === level)
+            .forEach(function (c) {
+                if (c.label.toLowerCase() === typed) {
+                    matchedId = String(c.id);
+                }
+            });
+
         classIdHidden.value = matchedId;
         updateSummary();
     });
@@ -1716,14 +1766,17 @@ $preset_yos_json = $preset_year_of_study;
         const y = academicYearEl.value.trim();
         const l = academicLevelEl.value;
         const yos = yearOfStudyEl.value.trim();
-        const cls = classNameInput.value.trim() || (classSelect.value ? classSelect.options[classSelect.selectedIndex].textContent.trim() : '');
+        let cls = classNameInput.value.trim();
+        if (!cls && classSelect.value) {
+            const opt = classSelect.options[classSelect.selectedIndex];
+            cls = opt ? (opt.dataset.rawLabel || opt.textContent).trim() : '';
+        }
 
         sumYear.textContent = y || 'Year —';
         sumLevel.textContent = l ? (l.replace('_',' ')) : 'Level —';
         sumYearOfStudy.textContent = yos || 'Year of Study —';
         sumClass.textContent = cls || 'Class —';
 
-        // Highlight completed steps
         [ [sumYear, y], [sumLevel, l], [sumYearOfStudy, yos], [sumClass, cls] ].forEach(function (pair) {
             const el = pair[0];
             const val = pair[1];
@@ -1737,6 +1790,8 @@ $preset_yos_json = $preset_year_of_study;
     academicYearEl.addEventListener('input', refreshClassOptions);
     academicYearEl.addEventListener('change', refreshClassOptions);
     academicLevelEl.addEventListener('change', function () {
+        classIdHidden.value = '0';
+        classNameInput.value = '';
         refreshYearOfStudyList();
         refreshClassOptions();
     });
@@ -1798,7 +1853,6 @@ $preset_yos_json = $preset_year_of_study;
         rebuildSectors(provinceSel.value, this.value, null);
     });
 
-    // Country change: if not Rwanda, swap the selects for plain text inputs
     let provinceIsText = false;
 
     function makeText(el, placeholder) {
@@ -1834,7 +1888,6 @@ $preset_yos_json = $preset_year_of_study;
         }
     });
 
-    // Prevent double submit
     document.getElementById('studentForm').addEventListener('submit', function () {
         const btn = document.getElementById('saveBtn');
         btn.disabled = true;

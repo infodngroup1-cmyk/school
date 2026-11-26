@@ -194,7 +194,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                             $smtp_host       = "smtp.gmail.com";
                             $smtp_port       = 587;
                             $smtp_username   = "info.dngroup1@gmail.com";
-                            $smtp_password   = "ikqj qkej hvgo ywvp";
+                            $smtp_password   = "onbn hyni xjad cnmi";
                             $smtp_from_email = "info.dngroup1@gmail.com";
                             $smtp_from_name  = "Educ Bridge";
 
@@ -441,11 +441,23 @@ if ($r) $unread_count = (int) mysqli_fetch_assoc($r)['t'];
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Edit School | Educ Bridge Admin</title>
     <link rel="icon" type="image/png" href="logo.png">
+
+    <!-- Apply saved theme BEFORE page paints (prevents flash) -->
+    <script>
+        (function () {
+            try {
+                var t = localStorage.getItem('educbridge-theme') || 'light';
+                document.documentElement.setAttribute('data-theme', t);
+            } catch (e) {}
+        })();
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
+        /* ============ LIGHT THEME ============ */
         :root {
             --primary: #2563eb; --primary-dark: #1d4ed8; --primary-light: #dbeafe;
             --success: #10b981;
@@ -454,12 +466,27 @@ if ($r) $unread_count = (int) mysqli_fetch_assoc($r)['t'];
             --warning-light: rgba(245, 158, 11, 0.12);
             --danger: #ef4444;
             --danger-light: rgba(239, 68, 68, 0.1);
-            --sidebar-bg: #0f172a;
-            --sidebar-hover: rgba(255,255,255,0.06);
-            --sidebar-active: rgba(37, 99, 235, 0.18);
-            --sidebar-text: #cbd5e1;
-            --sidebar-text-active: #ffffff;
-            --sidebar-border: rgba(255,255,255,0.08);
+
+            /* Sidebar (light) */
+            --sidebar-bg: #ffffff;
+            --sidebar-hover: #f1f5f9;
+            --sidebar-active: #dbeafe;
+            --sidebar-text: #475569;
+            --sidebar-text-hover: #0f172a;
+            --sidebar-text-active: #1d4ed8;
+            --sidebar-border: #e2e8f0;
+            --sidebar-title: #94a3b8;
+            --sidebar-brand: #0f172a;
+            --sidebar-brand-accent: #2563eb;
+            --sidebar-muted: #64748b;
+            --sidebar-icon-hover: #2563eb;
+            --sidebar-icon-active: #2563eb;
+            --sidebar-accent-bar: #2563eb;
+            --sidebar-logo-border: #e2e8f0;
+            --sidebar-profile-bg: #f8fafc;
+            --sidebar-logout-bg: rgba(239, 68, 68, 0.1);
+            --sidebar-logout-fg: #ef4444;
+            --shadow-sidebar: 0 0 30px rgba(0,0,0,0.05);
 
             --bg-body: #f8fafc; --bg-card: #ffffff;
             --bg-alt: #f1f5f9;
@@ -470,6 +497,8 @@ if ($r) $unread_count = (int) mysqli_fetch_assoc($r)['t'];
             --shadow-lg: 0 20px 45px rgba(0,0,0,0.08);
             --transition: all 0.3s cubic-bezier(0.4,0,0.2,1);
         }
+
+        /* ============ DARK THEME ============ */
         [data-theme="dark"] {
             --primary: #3b82f6; --primary-dark: #2563eb; --primary-light: #1e3a5f;
             --success: #34d399;
@@ -478,12 +507,27 @@ if ($r) $unread_count = (int) mysqli_fetch_assoc($r)['t'];
             --warning-light: rgba(245, 158, 11, 0.18);
             --danger: #f87171;
             --danger-light: rgba(239, 68, 68, 0.15);
+
+            /* Sidebar (dark) */
             --sidebar-bg: #020617;
             --sidebar-hover: rgba(255,255,255,0.05);
             --sidebar-active: rgba(59, 130, 246, 0.2);
             --sidebar-text: #94a3b8;
+            --sidebar-text-hover: #ffffff;
             --sidebar-text-active: #ffffff;
             --sidebar-border: rgba(255,255,255,0.06);
+            --sidebar-title: #64748b;
+            --sidebar-brand: #ffffff;
+            --sidebar-brand-accent: #60a5fa;
+            --sidebar-muted: #94a3b8;
+            --sidebar-icon-hover: #60a5fa;
+            --sidebar-icon-active: #60a5fa;
+            --sidebar-accent-bar: #3b82f6;
+            --sidebar-logo-border: rgba(255,255,255,0.15);
+            --sidebar-profile-bg: rgba(255,255,255,0.02);
+            --sidebar-logout-bg: rgba(239, 68, 68, 0.12);
+            --sidebar-logout-fg: #f87171;
+            --shadow-sidebar: 0 0 30px rgba(0,0,0,0.4);
 
             --bg-body: #0b1120; --bg-card: #1e293b;
             --bg-alt: #1a2332;
@@ -493,6 +537,7 @@ if ($r) $unread_count = (int) mysqli_fetch_assoc($r)['t'];
             --shadow-md: 0 4px 12px rgba(0,0,0,0.4);
             --shadow-lg: 0 20px 45px rgba(0,0,0,0.5);
         }
+
         *,*::before,*::after { margin:0; padding:0; box-sizing:border-box; }
         html, body { min-height: 100vh; }
         body {
@@ -515,8 +560,9 @@ if ($r) $unread_count = (int) mysqli_fetch_assoc($r)['t'];
             top: 0; left: 0;
             height: 100vh;
             z-index: 100;
-            transition: transform 0.3s ease;
+            transition: transform 0.3s ease, background 0.4s ease, border-color 0.4s ease, color 0.4s ease;
             border-right: 1px solid var(--sidebar-border);
+            box-shadow: var(--shadow-sidebar);
         }
         .sidebar-header {
             padding: 22px 22px 18px;
@@ -524,12 +570,13 @@ if ($r) $unread_count = (int) mysqli_fetch_assoc($r)['t'];
             display: flex;
             align-items: center;
             gap: 12px;
+            transition: border-color 0.4s ease;
         }
         .sidebar-header img {
             width: 42px; height: 42px;
             object-fit: contain;
             border-radius: 50%;
-            border: 2px solid rgba(255,255,255,0.15);
+            border: 2px solid var(--sidebar-logo-border);
             padding: 2px;
             background: #fff;
         }
@@ -537,15 +584,15 @@ if ($r) $unread_count = (int) mysqli_fetch_assoc($r)['t'];
             font-family: 'Poppins', sans-serif;
             font-size: 18px;
             font-weight: 700;
-            color: #fff;
+            color: var(--sidebar-brand);
             line-height: 1.2;
         }
-        .sidebar-brand span { color: #60a5fa; }
+        .sidebar-brand span { color: var(--sidebar-brand-accent); }
         .sidebar-brand small {
             display: block;
             font-size: 11px;
             font-weight: 500;
-            color: var(--sidebar-text);
+            color: var(--sidebar-muted);
             letter-spacing: 0.4px;
             margin-top: 2px;
             text-transform: uppercase;
@@ -556,8 +603,7 @@ if ($r) $unread_count = (int) mysqli_fetch_assoc($r)['t'];
             font-weight: 700;
             text-transform: uppercase;
             letter-spacing: 0.8px;
-            color: var(--sidebar-text);
-            opacity: 0.6;
+            color: var(--sidebar-title);
             padding: 12px 14px 8px;
         }
         .nav-item {
@@ -581,16 +627,16 @@ if ($r) $unread_count = (int) mysqli_fetch_assoc($r)['t'];
             color: var(--sidebar-text);
             transition: var(--transition);
         }
-        .nav-item:hover { background: var(--sidebar-hover); color: var(--sidebar-text-active); }
-        .nav-item:hover i.nav-icon { color: #60a5fa; }
+        .nav-item:hover { background: var(--sidebar-hover); color: var(--sidebar-text-hover); }
+        .nav-item:hover i.nav-icon { color: var(--sidebar-icon-hover); }
         .nav-item.active { background: var(--sidebar-active); color: var(--sidebar-text-active); }
-        .nav-item.active i.nav-icon { color: #60a5fa; }
+        .nav-item.active i.nav-icon { color: var(--sidebar-icon-active); }
         .nav-item.active::before {
             content: '';
             position: absolute;
             left: 0; top: 8px; bottom: 8px;
             width: 3px;
-            background: #3b82f6;
+            background: var(--sidebar-accent-bar);
             border-radius: 0 4px 4px 0;
         }
         .nav-item .nav-badge {
@@ -609,7 +655,8 @@ if ($r) $unread_count = (int) mysqli_fetch_assoc($r)['t'];
             display: flex;
             align-items: center;
             gap: 12px;
-            background: rgba(255,255,255,0.02);
+            background: var(--sidebar-profile-bg);
+            transition: background 0.4s ease, border-color 0.4s ease;
         }
         .sidebar-avatar {
             width: 42px; height: 42px;
@@ -629,21 +676,20 @@ if ($r) $unread_count = (int) mysqli_fetch_assoc($r)['t'];
         .sidebar-profile-info .p-name {
             font-size: 13.5px;
             font-weight: 600;
-            color: #fff;
+            color: var(--sidebar-brand);
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
         }
         .sidebar-profile-info .p-role {
             font-size: 11.5px;
-            color: var(--sidebar-text);
-            opacity: 0.75;
+            color: var(--sidebar-muted);
         }
         .sidebar-logout {
             width: 34px; height: 34px;
             border-radius: 8px;
-            background: rgba(239, 68, 68, 0.12);
-            color: #f87171;
+            background: var(--sidebar-logout-bg);
+            color: var(--sidebar-logout-fg);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -674,6 +720,7 @@ if ($r) $unread_count = (int) mysqli_fetch_assoc($r)['t'];
             position: sticky;
             top: 0;
             z-index: 50;
+            transition: background 0.4s ease, border-color 0.4s ease;
         }
         .topbar-left { display: flex; align-items: center; gap: 14px; }
         .hamburger {
@@ -766,11 +813,13 @@ if ($r) $unread_count = (int) mysqli_fetch_assoc($r)['t'];
             border-radius: 20px;
             box-shadow: var(--shadow-lg);
             overflow: hidden;
+            transition: background 0.4s ease, border-color 0.4s ease;
         }
         .card-head {
             padding: 26px 30px;
             border-bottom: 1px solid var(--border-color);
             background: linear-gradient(135deg, rgba(37,99,235,0.06), rgba(124,58,237,0.04));
+            transition: border-color 0.4s ease;
         }
         .card-head h2 {
             font-family: 'Poppins', sans-serif;
@@ -780,6 +829,7 @@ if ($r) $unread_count = (int) mysqli_fetch_assoc($r)['t'];
             display: flex;
             align-items: center;
             gap: 10px;
+            color: var(--text-primary);
         }
         .card-head h2 i { color: var(--primary); }
         .card-head p {
@@ -1010,6 +1060,7 @@ if ($r) $unread_count = (int) mysqli_fetch_assoc($r)['t'];
             border-top: 1px solid var(--border-color);
             margin-top: 12px;
             flex-wrap: wrap;
+            transition: border-color 0.4s ease;
         }
         .btn {
             display: inline-flex;
@@ -1035,6 +1086,17 @@ if ($r) $unread_count = (int) mysqli_fetch_assoc($r)['t'];
             box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
         }
         .btn.primary:hover { background: var(--primary-dark); color: #fff; }
+
+        /* Overlay (mobile sidebar) */
+        .overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.5);
+            z-index: 90;
+            backdrop-filter: blur(2px);
+        }
+        .overlay.show { display: block; }
 
         @media (max-width: 900px) {
             .sidebar { transform: translateX(-100%); box-shadow: 0 0 40px rgba(0,0,0,0.2); }
@@ -1295,12 +1357,14 @@ if ($r) $unread_count = (int) mysqli_fetch_assoc($r)['t'];
 
 <script>
     // RWANDA PROVINCES → DISTRICTS
-    const provinces = <?= json_encode($rwanda_provinces); ?>;
+    const provinces           = <?= json_encode($rwanda_provinces); ?>;
     const preselectedDistrict = <?= json_encode($form['district']); ?>;
+    const savedProvince       = <?= json_encode($form['province']); ?>;
+    const savedDistrict       = <?= json_encode($form['district']); ?>;
 
-    const countryInput    = document.getElementById('country');
-    const provinceSelect  = document.getElementById('province');
-    const districtSelect  = document.getElementById('district');
+    const countryInput   = document.getElementById('country');
+    const provinceSelect = document.getElementById('province');
+    const districtSelect = document.getElementById('district');
 
     function refreshDistricts(province, selectedDistrict) {
         districtSelect.innerHTML = '<option value="">— Select district —</option>';
@@ -1326,15 +1390,18 @@ if ($r) $unread_count = (int) mysqli_fetch_assoc($r)['t'];
     // Non-Rwanda: free text
     countryInput.addEventListener('input', function () {
         const isRwanda = this.value.trim().toLowerCase() === 'rwanda';
-        if (!isRwanda && provinceSelect.tagName === 'SELECT') {
+        const currentProvince = document.getElementById('province');
+        const currentDistrict = document.getElementById('district');
+
+        if (!isRwanda && currentProvince.tagName === 'SELECT') {
             const pinput = document.createElement('input');
             pinput.type = 'text';
             pinput.id = 'province';
             pinput.name = 'province';
             pinput.placeholder = 'Type province / region';
             pinput.required = true;
-            pinput.value = '<?= htmlspecialchars($form['province']); ?>';
-            provinceSelect.replaceWith(pinput);
+            pinput.value = savedProvince;
+            currentProvince.replaceWith(pinput);
 
             const dinput = document.createElement('input');
             dinput.type = 'text';
@@ -1342,8 +1409,8 @@ if ($r) $unread_count = (int) mysqli_fetch_assoc($r)['t'];
             dinput.name = 'district';
             dinput.placeholder = 'Type district / city';
             dinput.required = true;
-            dinput.value = '<?= htmlspecialchars($form['district']); ?>';
-            districtSelect.replaceWith(dinput);
+            dinput.value = savedDistrict;
+            currentDistrict.replaceWith(dinput);
         }
     });
 
@@ -1367,30 +1434,34 @@ if ($r) $unread_count = (int) mysqli_fetch_assoc($r)['t'];
         el.classList.toggle('checked', cb.checked);
     }
 
-    // THEME
+    // THEME TOGGLE
     (function () {
-        const html = document.documentElement;
+        const html   = document.documentElement;
         const toggle = document.getElementById('themeToggle');
-        const icon = toggle.querySelector('i');
-        const savedTheme = localStorage.getItem('educbridge-theme') || 'light';
-        html.setAttribute('data-theme', savedTheme);
-        updateIcon(savedTheme);
-        toggle.addEventListener('click', function () {
-            const current = html.getAttribute('data-theme');
-            const next = current === 'light' ? 'dark' : 'light';
-            html.setAttribute('data-theme', next);
-            localStorage.setItem('educbridge-theme', next);
-            updateIcon(next);
-        });
-        function updateIcon(theme) {
-            if (theme === 'dark') { icon.classList.remove('fa-moon'); icon.classList.add('fa-sun'); }
-            else { icon.classList.remove('fa-sun'); icon.classList.add('fa-moon'); }
+        const icon   = toggle.querySelector('i');
+
+        function apply(theme) {
+            html.setAttribute('data-theme', theme);
+            try { localStorage.setItem('educbridge-theme', theme); } catch (e) {}
+            icon.classList.toggle('fa-moon', theme === 'light');
+            icon.classList.toggle('fa-sun',  theme === 'dark');
         }
 
+        let saved = 'light';
+        try { saved = localStorage.getItem('educbridge-theme') || 'light'; } catch (e) {}
+        apply(saved);
+
+        toggle.addEventListener('click', function () {
+            apply(html.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
+        });
+    })();
+
+    // MOBILE SIDEBAR
+    (function () {
         const hamburger = document.getElementById('hamburger');
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('overlay');
-        function openSidebar() { sidebar.classList.add('open'); overlay.classList.add('show'); }
+        const sidebar   = document.getElementById('sidebar');
+        const overlay   = document.getElementById('overlay');
+        function openSidebar()  { sidebar.classList.add('open');  overlay.classList.add('show'); }
         function closeSidebar() { sidebar.classList.remove('open'); overlay.classList.remove('show'); }
         hamburger.addEventListener('click', function () {
             if (sidebar.classList.contains('open')) closeSidebar();

@@ -24,7 +24,7 @@ $short_school = mb_strimwidth($school_name, 0, 24, '…');
 
 /*
 |--------------------------------------------------------------------------
-| AUTO-CREATE / MIGRATE classes TABLE
+| AUTO-CREATE / MIGRATE classes TABLE (SAFE VERSION)
 |--------------------------------------------------------------------------
 */
 @mysqli_query($conn, "
@@ -44,9 +44,19 @@ CREATE TABLE IF NOT EXISTS classes (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 ");
 
-/* safe migrations */
-@mysqli_query($conn, "ALTER TABLE classes ADD COLUMN room VARCHAR(80) DEFAULT NULL AFTER capacity");
-@mysqli_query($conn, "ALTER TABLE classes ADD COLUMN class_teacher_id INT DEFAULT NULL AFTER room");
+// Safely check and add missing columns to prevent fatal errors
+function safe_add_column($conn, $table, $column, $definition) {
+    $check = @mysqli_query($conn, "SHOW COLUMNS FROM `$table` LIKE '$column'");
+    if ($check && mysqli_num_rows($check) === 0) {
+        @mysqli_query($conn, "ALTER TABLE `$table` ADD COLUMN `$column` $definition");
+    }
+}
+
+safe_add_column($conn, 'classes', 'room', "VARCHAR(80) DEFAULT NULL AFTER capacity");
+safe_add_column($conn, 'classes', 'class_teacher_id', "INT DEFAULT NULL AFTER room");
+safe_add_column($conn, 'classes', 'year_of_study', "VARCHAR(60) DEFAULT NULL AFTER level");
+safe_add_column($conn, 'classes', 'academic_year', "VARCHAR(20) DEFAULT NULL AFTER year_of_study");
+safe_add_column($conn, 'classes', 'section', "VARCHAR(20) DEFAULT NULL AFTER academic_year");
 
 /*
 |--------------------------------------------------------------------------
@@ -408,6 +418,7 @@ $existing_json = json_encode($existing_names, JSON_UNESCAPED_UNICODE);
             <a href="school-events.php" class="nav-item"><i class="fas fa-calendar-alt nav-icon"></i> Events</a>
             <div class="nav-section-title">System</div>
             <a href="school-reports.php" class="nav-item active"><i class="fas fa-chart-line nav-icon"></i> Reports</a>
+            <a href="academic-reports.php" class="nav-item"><i class="fas fa-file-alt nav-icon"></i> Academic Reports</a>
             <a href="school-settings.php" class="nav-item"><i class="fas fa-cog nav-icon"></i> Settings</a>
         </nav>
         <div class="sidebar-profile">
@@ -503,7 +514,7 @@ $existing_json = json_encode($existing_names, JSON_UNESCAPED_UNICODE);
                         <div class="form-group">
                             <label for="class_name">Class Name <span class="required">*</span></label>
                             <div class="input-icon">
-                                <i class="fas fa-tag"></i>
+                                <i class="fas "></i>
                                 <input type="text" id="class_name" name="class_name" maxlength="120"
                                        list="classNameSuggest"
                                        placeholder="e.g. Senior 1, MCE, Primary 1"
@@ -530,7 +541,7 @@ $existing_json = json_encode($existing_names, JSON_UNESCAPED_UNICODE);
                         <div class="form-group">
                             <label for="class_teacher_id">Class Teacher <span class="opt">(optional)</span></label>
                             <div class="input-icon">
-                                <i class="fas fa-chalkboard-teacher"></i>
+                                <i class="fas fa-"></i>
                                 <select id="class_teacher_id" name="class_teacher_id">
                                     <option value="">— Unassigned —</option>
                                     <?php foreach ($teachers as $t): ?>
@@ -549,7 +560,7 @@ $existing_json = json_encode($existing_names, JSON_UNESCAPED_UNICODE);
                             <div class="form-group">
                                 <label for="capacity">Capacity <span class="opt">(optional)</span></label>
                                 <div class="input-icon">
-                                    <i class="fas fa-users"></i>
+                                    <i class="fas fa"></i>
                                     <input type="number" id="capacity" name="capacity" min="1" max="500"
                                            placeholder="e.g. 40"
                                            value="<?= htmlspecialchars($f['capacity']); ?>">
@@ -558,7 +569,7 @@ $existing_json = json_encode($existing_names, JSON_UNESCAPED_UNICODE);
                             <div class="form-group">
                                 <label for="room">Room / Location <span class="opt">(optional)</span></label>
                                 <div class="input-icon">
-                                    <i class="fas fa-door-open"></i>
+                                    <i class="fas fa-door"></i>
                                     <input type="text" id="room" name="room" maxlength="80"
                                            placeholder="e.g. Block B, Room 12"
                                            value="<?= htmlspecialchars($f['room']); ?>">

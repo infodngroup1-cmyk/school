@@ -1,11 +1,11 @@
 <?php
+$host = "localhost";
+$user = "root";
+$pass = "";
+$dbname = "school"; // <--- Make sure this says exactly 'school'
 
-$conn = mysqli_connect("localhost", "root", "", "school");
-
-if (!$conn) {
-    die("Database connection failed: " . mysqli_connect_error());
+$conn = new mysqli($host, $user, $pass, $dbname);
+if ($conn->connect_error) {
+    die("Connection failed: " . $conn->connect_error);
 }
-
-// echo "Hello...! Database connected successfully.";
-
 ?>

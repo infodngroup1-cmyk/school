@@ -70,8 +70,6 @@ CREATE TABLE IF NOT EXISTS admin_announcement_recipients (
 |--------------------------------------------------------------------------
 | DETECT ACTUAL COLUMN NAMES IN `schools`
 |--------------------------------------------------------------------------
-| Schools may be named school_name / name / title — detect once so the
-| rest of the page never breaks.
 */
 $school_name_col = 'school_name';
 foreach (['school_name','name','title','school'] as $candidate) {
@@ -225,13 +223,16 @@ foreach ($parents as $p) $parent_lookup[(int)$p['id']] = $p['name'];
             --success: #10b981; --success-light: rgba(16,185,129,0.1);
             --warning: #f59e0b; --warning-light: rgba(245,158,11,0.12);
             --danger: #ef4444;  --danger-light: rgba(239,68,68,0.1);
-            --sidebar-bg: #0f172a;
-            --sidebar-hover: rgba(255,255,255,0.06);
-            --sidebar-active: rgba(124,58,237,0.22);
-            --sidebar-text: #cbd5e1;
-            --sidebar-text-active: #ffffff;
-            --sidebar-border: rgba(255,255,255,0.08);
+
+            /* Sidebar — LIGHT in light mode */
+            --sidebar-bg: #ffffff;
+            --sidebar-hover: rgba(15,23,42,0.05);
+            --sidebar-active: rgba(124,58,237,0.12);
+            --sidebar-text: #475569;
+            --sidebar-text-active: #0f172a;
+            --sidebar-border: #e2e8f0;
             --sidebar-title: #94a3b8;
+
             --bg-body: #f8fafc; --bg-card: #ffffff;
             --bg-alt: #f1f5f9;
             --text-primary: #0f172a; --text-secondary: #475569; --text-muted: #64748b;
@@ -246,6 +247,7 @@ foreach ($parents as $p) $parent_lookup[(int)$p['id']] = $p['name'];
             --success: #34d399; --success-light: rgba(16,185,129,0.15);
             --warning: #fbbf24; --warning-light: rgba(245,158,11,0.18);
             --danger: #f87171;  --danger-light: rgba(239,68,68,0.15);
+
             --sidebar-bg: #0b1120;
             --sidebar-hover: rgba(255,255,255,0.06);
             --sidebar-active: rgba(167,139,250,0.2);
@@ -253,6 +255,7 @@ foreach ($parents as $p) $parent_lookup[(int)$p['id']] = $p['name'];
             --sidebar-text-active: #ffffff;
             --sidebar-border: rgba(255,255,255,0.08);
             --sidebar-title: #94a3b8;
+
             --bg-body: #0b1120; --bg-card: #1e293b;
             --bg-alt: #1a2332;
             --text-primary: #f1f5f9; --text-secondary: #cbd5e1; --text-muted: #94a3b8;
@@ -265,30 +268,30 @@ foreach ($parents as $p) $parent_lookup[(int)$p['id']] = $p['name'];
         body { font-family:'Inter',sans-serif; background:var(--bg-body); color:var(--text-primary); transition:background 0.4s ease, color 0.4s ease; }
         .layout { display:flex; min-height:100vh; }
 
-        .sidebar { width:260px; background:var(--sidebar-bg); color:var(--sidebar-text); display:flex; flex-direction:column; position:fixed; top:0; left:0; height:100vh; z-index:100; border-right:1px solid var(--sidebar-border); }
+        .sidebar { width:260px; background:var(--sidebar-bg); color:var(--sidebar-text); display:flex; flex-direction:column; position:fixed; top:0; left:0; height:100vh; z-index:100; border-right:1px solid var(--sidebar-border); transition:var(--transition); }
         .sidebar-header { padding:22px 22px 18px; border-bottom:1px solid var(--sidebar-border); display:flex; align-items:center; gap:12px; }
-        .sidebar-header img { width:42px; height:42px; object-fit:contain; border-radius:50%; border:2px solid var(--sidebar-border); padding:2px; background:#fff; }
-        .sidebar-brand { font-family:'Poppins',sans-serif; font-size:18px; font-weight:700; color:#fff; line-height:1.2; }
+        .sidebar-header img { width:42px; height:42px; object-fit:contain; border-radius:50%; border:2px solid var(--sidebar-border); padding:2px; background:var(--bg-alt); }
+        .sidebar-brand { font-family:'Poppins',sans-serif; font-size:18px; font-weight:700; color:var(--sidebar-text-active); line-height:1.2; }
         .sidebar-brand span { color: var(--primary); }
-        .sidebar-brand small { display:block; font-size:11px; color:#94a3b8; letter-spacing:0.4px; margin-top:2px; text-transform:uppercase; }
+        .sidebar-brand small { display:block; font-size:11px; color:var(--sidebar-title); letter-spacing:0.4px; margin-top:2px; text-transform:uppercase; }
         .sidebar-nav { flex:1; padding:18px 12px; overflow-y:auto; }
-        .nav-section-title { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.8px; color:#64748b; padding:12px 14px 8px; }
+        .nav-section-title { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.8px; color:var(--sidebar-title); padding:12px 14px 8px; }
         .nav-item { display:flex; align-items:center; gap:12px; padding:11px 14px; color:var(--sidebar-text); text-decoration:none; font-size:14px; font-weight:500; border-radius:10px; margin-bottom:4px; transition:var(--transition); position:relative; }
         .nav-item i.nav-icon { width:20px; text-align:center; font-size:15px; }
-        .nav-item:hover { background:var(--sidebar-hover); color:#fff; }
+        .nav-item:hover { background:var(--sidebar-hover); color:var(--sidebar-text-active); }
         .nav-item:hover i.nav-icon { color:var(--primary); }
-        .nav-item.active { background:var(--sidebar-active); color:#fff; }
-        .nav-item.active i.nav-icon { color: #c4b5fd; }
+        .nav-item.active { background:var(--sidebar-active); color:var(--sidebar-text-active); }
+        .nav-item.active i.nav-icon { color: var(--primary); }
         .nav-item.active::before { content:''; position:absolute; left:0; top:8px; bottom:8px; width:3px; background:var(--primary); border-radius:0 4px 4px 0; }
         .sidebar-profile { border-top:1px solid var(--sidebar-border); padding:16px 18px; display:flex; align-items:center; gap:12px; }
         .sidebar-avatar { width:42px; height:42px; border-radius:50%; background:linear-gradient(135deg,#7c3aed,#a78bfa); color:#fff; display:flex; align-items:center; justify-content:center; font-size:15px; font-weight:700; }
-        .sidebar-profile-info .p-name { font-size:13.5px; font-weight:600; color:#fff; }
-        .sidebar-profile-info .p-role { font-size:11.5px; color:#94a3b8; }
-        .sidebar-logout { width:34px; height:34px; border-radius:8px; background:rgba(239,68,68,0.15); color:#f87171; display:flex; align-items:center; justify-content:center; text-decoration:none; font-size:13px; }
+        .sidebar-profile-info .p-name { font-size:13.5px; font-weight:600; color:var(--sidebar-text-active); }
+        .sidebar-profile-info .p-role { font-size:11.5px; color:var(--sidebar-title); }
+        .sidebar-logout { width:34px; height:34px; border-radius:8px; background:rgba(239,68,68,0.15); color:#f87171; display:flex; align-items:center; justify-content:center; text-decoration:none; font-size:13px; transition:var(--transition); }
         .sidebar-logout:hover { background:var(--danger); color:#fff; }
 
         .main { flex:1; margin-left:260px; min-height:100vh; display:flex; flex-direction:column; }
-        .topbar { background:var(--bg-card); border-bottom:1px solid var(--border-color); padding:14px 28px; display:flex; align-items:center; justify-content:space-between; gap:16px; position:sticky; top:0; z-index:50; }
+        .topbar { background:var(--bg-card); border-bottom:1px solid var(--border-color); padding:14px 28px; display:flex; align-items:center; justify-content:space-between; gap:16px; position:sticky; top:0; z-index:50; transition:var(--transition); }
         .page-title { font-family:'Poppins',sans-serif; font-size:20px; font-weight:700; }
         .page-subtitle { font-size:13px; color:var(--text-muted); margin-top:2px; }
         .topbar-actions { display:flex; align-items:center; gap:10px; }
@@ -324,8 +327,9 @@ foreach ($parents as $p) $parent_lookup[(int)$p['id']] = $p['name'];
         .ann-layout { display:grid; grid-template-columns: 1fr 460px; gap:22px; align-items:start; }
         @media (max-width: 1200px) { .ann-layout { grid-template-columns: 1fr; } }
 
-        .panel { background:var(--bg-card); border:1px solid var(--border-color); border-radius:16px; overflow:hidden; }
+        .panel { background:var(--bg-card); border:1px solid var(--border-color); border-radius:16px; overflow:hidden; transition:var(--transition); }
         .panel-head { padding:18px 22px; border-bottom:1px solid var(--border-color); display:flex; align-items:center; gap:12px; background:linear-gradient(135deg, rgba(124,58,237,0.05), rgba(59,130,246,0.02)); }
+        [data-theme="dark"] .panel-head { background:linear-gradient(135deg, rgba(167,139,250,0.08), rgba(59,130,246,0.02)); }
         .panel-head h2 { font-family:'Poppins',sans-serif; font-size:16px; font-weight:700; display:flex; align-items:center; gap:10px; }
         .panel-head h2 i { color:var(--primary); }
         .panel-body { padding:20px 22px; }
@@ -410,6 +414,7 @@ foreach ($parents as $p) $parent_lookup[(int)$p['id']] = $p['name'];
             cursor: pointer;
             transition: var(--transition);
             font-size: 13px; font-weight: 600;
+            color: var(--text-primary);
         }
         .audience-pill input { position: absolute; opacity: 0; pointer-events: none; }
         .audience-pill .ap-icon { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 13px; flex-shrink: 0; }
@@ -465,13 +470,15 @@ foreach ($parents as $p) $parent_lookup[(int)$p['id']] = $p['name'];
             background: var(--bg-alt);
             cursor: pointer;
             font-size: 12px; font-weight: 700; color: var(--text-secondary);
+            transition: var(--transition);
         }
         .priority-pill input { position: absolute; opacity: 0; pointer-events: none; }
         .priority-pill i { font-size: 15px; }
-        .priority-pill.normal i { color: #64748b; }
+        .priority-pill.normal i { color: var(--text-muted); }
         .priority-pill.high i   { color: #f59e0b; }
         .priority-pill.urgent i { color: #ef4444; }
         .priority-pill.selected { border-color: var(--primary); background: var(--primary-light); color: var(--text-primary); }
+        [data-theme="dark"] .priority-pill.selected { background: rgba(167,139,250,0.18); }
 
         .char-counter { font-size: 11.5px; color: var(--text-muted); text-align: right; margin-top: 5px; }
 
@@ -495,6 +502,16 @@ foreach ($parents as $p) $parent_lookup[(int)$p['id']] = $p['name'];
             line-height: 1.5;
         }
         [data-theme="dark"] .data-warning { color: #fbbf24; }
+
+        /* ===== DARK MODE CONTRAST FIXES for light-primary backgrounds ===== */
+        [data-theme="dark"] .btn.primary,
+        [data-theme="dark"] .filter-chip.active,
+        [data-theme="dark"] .scope-mode.active {
+            color: #0b1120;
+        }
+        [data-theme="dark"] .filter-chip.active .cnt {
+            background: rgba(0,0,0,0.15);
+        }
 
         @media (max-width: 900px) {
             .sidebar { transform:translateX(-100%); }
@@ -522,7 +539,7 @@ foreach ($parents as $p) $parent_lookup[(int)$p['id']] = $p['name'];
         </div>
         <nav class="sidebar-nav">
             <div class="nav-section-title">Overview</div>
-           <a href="admin-dashboard.php" class="nav-item">
+            <a href="admin-dashboard.php" class="nav-item">
                 <i class="fas fa-th-large nav-icon"></i> Dashboard
             </a>
             
@@ -848,18 +865,20 @@ foreach ($parents as $p) $parent_lookup[(int)$p['id']] = $p['name'];
 </div>
 
 <script>
-    /* Theme */
+    /* Theme — bulletproof localStorage + applies on every load */
     (function () {
         const html = document.documentElement;
         const t = document.getElementById('themeToggle');
         const i = t.querySelector('i');
         function apply(theme) {
             html.setAttribute('data-theme', theme);
-            localStorage.setItem('educbridge-theme', theme);
+            try { localStorage.setItem('educbridge-theme', theme); } catch (e) {}
             if (theme === 'dark') { i.classList.remove('fa-moon'); i.classList.add('fa-sun'); }
             else { i.classList.remove('fa-sun'); i.classList.add('fa-moon'); }
         }
-        apply(localStorage.getItem('educbridge-theme') || 'light');
+        let saved = 'light';
+        try { saved = localStorage.getItem('educbridge-theme') || 'light'; } catch (e) {}
+        apply(saved);
         t.addEventListener('click', function () {
             apply(html.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
         });

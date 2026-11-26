@@ -68,8 +68,13 @@ $students_count  = count_for_school($conn, "SELECT COUNT(*) AS total FROM studen
 $teachers_count  = count_for_school($conn, "SELECT COUNT(*) AS total FROM teachers WHERE school_id = ?", $school_id);
 $classes_count   = count_for_school($conn, "SELECT COUNT(*) AS total FROM classes  WHERE school_id = ?", $school_id);
 $subjects_count  = count_for_school($conn, "SELECT COUNT(*) AS total FROM subjects WHERE school_id = ?", $school_id);
-$events_count    = count_for_school($conn, "SELECT COUNT(*) AS total FROM events   WHERE school_id = ?", $school_id);
-$announce_count  = count_for_school($conn, "SELECT COUNT(*) AS total FROM announcements WHERE school_id = ?", $school_id);
+
+// Your SQL dump does not have a school-specific 'events' table with a 'school_id' column. 
+// We set this to 0 to prevent the page from crashing. 
+$events_count    = 0; 
+
+// 'school_announcements' correctly uses school_id.
+$announce_count  = count_for_school($conn, "SELECT COUNT(*) AS total FROM school_announcements WHERE school_id = ?", $school_id);
 
 /*
 |--------------------------------------------------------------------------
@@ -79,7 +84,7 @@ $announce_count  = count_for_school($conn, "SELECT COUNT(*) AS total FROM announ
 $recent_announcements = null;
 $stmt = @mysqli_prepare($conn, "
     SELECT id, title, body, created_at
-    FROM announcements
+    FROM school_announcements
     WHERE school_id = ?
     ORDER BY created_at DESC
     LIMIT 4
@@ -95,19 +100,9 @@ if ($stmt) {
 | UPCOMING EVENTS
 |--------------------------------------------------------------------------
 */
+// Because there is no school-specific events table, we set this to null.
+// The UI will gracefully show the "No upcoming events" empty state.
 $upcoming_events = null;
-$stmt = @mysqli_prepare($conn, "
-    SELECT id, title, description, event_date, location
-    FROM events
-    WHERE school_id = ? AND event_date >= CURDATE()
-    ORDER BY event_date ASC
-    LIMIT 4
-");
-if ($stmt) {
-    mysqli_stmt_bind_param($stmt, "i", $school_id);
-    mysqli_stmt_execute($stmt);
-    $upcoming_events = mysqli_stmt_get_result($stmt);
-}
 
 ?>
 <!DOCTYPE html>
@@ -798,7 +793,6 @@ if ($stmt) {
 
             <div class="nav-section-title">Academics</div>
 
-            <!-- ✅ NEW: Academic Level (before Students) -->
             <a href="school-academic-levels.php" class="nav-item">
                 <i class="fas fa-graduation-cap nav-icon"></i>
                 Academic Level
@@ -847,6 +841,7 @@ if ($stmt) {
 
             <div class="nav-section-title">System</div>
 <a href="school-reports.php" class="nav-item active"><i class="fas fa-chart-line nav-icon"></i> Reports</a>
+<a href="academic-reports.php" class="nav-item"><i class="fas fa-file-alt nav-icon"></i> Academic Reports</a>
             <a href="school-settings.php" class="nav-item">
                 <i class="fas fa-cog nav-icon"></i>
                 Settings

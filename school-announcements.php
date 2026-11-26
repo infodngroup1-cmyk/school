@@ -30,7 +30,7 @@ $short_school = function_exists('mb_strimwidth')
 
 /*
 |--------------------------------------------------------------------------
-| AUTO-CREATE / MIGRATE TABLES
+| AUTO-CREATE / MIGRATE TABLES (SAFE VERSION)
 |--------------------------------------------------------------------------
 */
 @mysqli_query($conn, "
@@ -56,12 +56,19 @@ CREATE TABLE IF NOT EXISTS school_announcements (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 ");
 
-@mysqli_query($conn, "ALTER TABLE school_announcements ADD COLUMN sender_id INT DEFAULT NULL AFTER sender_type");
-@mysqli_query($conn, "ALTER TABLE school_announcements ADD COLUMN scope_type ENUM('all','level','class','individual') NOT NULL DEFAULT 'all' AFTER audience");
-@mysqli_query($conn, "ALTER TABLE school_announcements ADD COLUMN scope_level VARCHAR(20) DEFAULT NULL AFTER scope_type");
-@mysqli_query($conn, "ALTER TABLE school_announcements ADD COLUMN scope_class INT DEFAULT NULL AFTER scope_level");
-@mysqli_query($conn, "ALTER TABLE school_announcements ADD COLUMN total_recipients INT NOT NULL DEFAULT 0 AFTER scope_class");
-@mysqli_query($conn, "ALTER TABLE school_announcements ADD COLUMN is_read TINYINT(1) NOT NULL DEFAULT 0 AFTER total_recipients");
+function safe_add_column($conn, $table, $column, $definition) {
+    $check = @mysqli_query($conn, "SHOW COLUMNS FROM `$table` LIKE '$column'");
+    if ($check && mysqli_num_rows($check) === 0) {
+        @mysqli_query($conn, "ALTER TABLE `$table` ADD COLUMN `$column` $definition");
+    }
+}
+
+safe_add_column($conn, 'school_announcements', 'sender_id', "INT DEFAULT NULL AFTER sender_type");
+safe_add_column($conn, 'school_announcements', 'scope_type', "ENUM('all','level','class','individual') NOT NULL DEFAULT 'all' AFTER audience");
+safe_add_column($conn, 'school_announcements', 'scope_level', "VARCHAR(20) DEFAULT NULL AFTER scope_type");
+safe_add_column($conn, 'school_announcements', 'scope_class', "INT DEFAULT NULL AFTER scope_level");
+safe_add_column($conn, 'school_announcements', 'total_recipients', "INT NOT NULL DEFAULT 0 AFTER scope_class");
+safe_add_column($conn, 'school_announcements', 'is_read', "TINYINT(1) NOT NULL DEFAULT 0 AFTER total_recipients");
 
 @mysqli_query($conn, "
 CREATE TABLE IF NOT EXISTS school_announcement_recipients (
@@ -82,10 +89,38 @@ CREATE TABLE IF NOT EXISTS school_announcement_recipients (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 ");
 
-/* Admin-side tables exist only after the platform admin sends one */
 $admin_tables_exist = false;
 $chk = @mysqli_query($conn, "SHOW TABLES LIKE 'admin_announcement_recipients'");
 if ($chk && mysqli_num_rows($chk) > 0) $admin_tables_exist = true;
+
+/*
+|--------------------------------------------------------------------------
+| SQL EXCLUSION FOR ACADEMIC YEAR CLOSING ANNOUNCEMENTS
+|--------------------------------------------------------------------------
+*/
+$exclude_closing_sa = "
+    AND NOT (
+        LOWER(sa.title) LIKE '%academic year clos%'
+        OR LOWER(sa.title) LIKE '%closing of academic year%'
+        OR LOWER(sa.title) LIKE '%closing of the academic year%'
+        OR LOWER(sa.title) LIKE '%year closing%'
+        OR LOWER(sa.body)  LIKE '%academic year clos%'
+        OR LOWER(sa.body)  LIKE '%closing of academic year%'
+        OR LOWER(sa.body)  LIKE '%closing of the academic year%'
+    )
+";
+
+$exclude_closing_aa = "
+    AND NOT (
+        LOWER(aa.title) LIKE '%academic year clos%'
+        OR LOWER(aa.title) LIKE '%closing of academic year%'
+        OR LOWER(aa.title) LIKE '%closing of the academic year%'
+        OR LOWER(aa.title) LIKE '%year closing%'
+        OR LOWER(aa.body)  LIKE '%academic year clos%'
+        OR LOWER(aa.body)  LIKE '%closing of academic year%'
+        OR LOWER(aa.body)  LIKE '%closing of the academic year%'
+    )
+";
 
 /*
 |--------------------------------------------------------------------------
@@ -136,38 +171,71 @@ if ($chk && mysqli_num_rows($chk) > 0) {
 $students = [];
 $chk = @mysqli_query($conn, "SHOW TABLES LIKE 'students'");
 if ($chk && mysqli_num_rows($chk) > 0) {
-    $student_name_col = 'name';
-    foreach (['name','full_name','student_name'] as $c) {
-        $r = @mysqli_query($conn, "SHOW COLUMNS FROM students LIKE '" . mysqli_real_escape_string($conn, $c) . "'");
-        if ($r && mysqli_num_rows($r) > 0) { $student_name_col = $c; break; }
+    $has_first = false;
+    $has_last  = false;
+
+    $r = @mysqli_query($conn, "SHOW COLUMNS FROM students LIKE 'first_name'");
+    if ($r && mysqli_num_rows($r) > 0) $has_first = true;
+
+    $r = @mysqli_query($conn, "SHOW COLUMNS FROM students LIKE 'last_name'");
+    if ($r && mysqli_num_rows($r) > 0) $has_last = true;
+
+    if ($has_first && $has_last) {
+        $name_expr = "CONCAT(COALESCE(first_name,''), ' ', COALESCE(last_name,''))";
+    } else {
+        $student_name_col = 'name';
+        foreach (['name','full_name','student_name'] as $c) {
+            $r = @mysqli_query($conn, "SHOW COLUMNS FROM students LIKE '" . mysqli_real_escape_string($conn, $c) . "'");
+            if ($r && mysqli_num_rows($r) > 0) { $student_name_col = $c; break; }
+        }
+        $name_expr = "`{$student_name_col}`";
     }
+
     $has_class = false;
     $r = @mysqli_query($conn, "SHOW COLUMNS FROM students LIKE 'class_id'");
     if ($r && mysqli_num_rows($r) > 0) $has_class = true;
 
-    $ssql = $has_class
-        ? "SELECT s.id, s.`{$student_name_col}` AS name, s.class_id, c.class_name
-           FROM students s
-           LEFT JOIN classes c ON c.id = s.class_id
-           WHERE s.school_id = $school_id
-           ORDER BY s.`{$student_name_col}` ASC"
-        : "SELECT id, `{$student_name_col}` AS name, NULL AS class_id, NULL AS class_name
-           FROM students WHERE school_id = $school_id ORDER BY `{$student_name_col}` ASC";
+    if ($has_class) {
+        $ssql = "SELECT s.id, TRIM({$name_expr}) AS name, s.class_id, c.class_name
+                 FROM students s
+                 LEFT JOIN classes c ON c.id = s.class_id
+                 WHERE s.school_id = $school_id
+                 ORDER BY name ASC";
+    } else {
+        $ssql = "SELECT id, TRIM({$name_expr}) AS name, NULL AS class_id, NULL AS class_name
+                 FROM students WHERE school_id = $school_id ORDER BY name ASC";
+    }
+
     $sres = mysqli_query($conn, $ssql);
     if ($sres) { while ($row = mysqli_fetch_assoc($sres)) $students[] = $row; }
 }
 
-/* Optional: accounts */
+/* Account holders from `account_holders` table */
 $accounts = [];
-$chk = @mysqli_query($conn, "SHOW TABLES LIKE 'school_users'");
+$chk = @mysqli_query($conn, "SHOW TABLES LIKE 'account_holders'");
 if ($chk && mysqli_num_rows($chk) > 0) {
-    $ares = mysqli_query($conn, "SELECT id, name FROM school_users WHERE school_id = $school_id ORDER BY name ASC");
-    if ($ares) { while ($row = mysqli_fetch_assoc($ares)) $accounts[] = $row; }
+    $aCols = [];
+    $rAC = @mysqli_query($conn, "SHOW COLUMNS FROM account_holders");
+    if ($rAC) {
+        while ($c = mysqli_fetch_assoc($rAC)) {
+            $aCols[strtolower($c['Field'])] = $c['Field'];
+        }
+    }
+    $nameCol = $aCols['full_name'] ?? $aCols['name'] ?? $aCols['username'] ?? null;
+    $codeCol = $aCols['employee_code'] ?? null;
+    if ($nameCol) {
+        $labelExpr = $codeCol
+            ? "CONCAT(TRIM(`$nameCol`), IF(COALESCE(`$codeCol`, '') != '', CONCAT(' [', `$codeCol`, ']'), ''))"
+            : "TRIM(`$nameCol`)";
+        $whereAcc = isset($aCols['school_id']) ? " WHERE `{$aCols['school_id']}` = $school_id" : "";
+        $ares = mysqli_query($conn, "SELECT id, {$labelExpr} AS name FROM account_holders{$whereAcc} ORDER BY `{$nameCol}` ASC");
+        if ($ares) { while ($row = mysqli_fetch_assoc($ares)) $accounts[] = $row; }
+    }
 }
 
 /*
 |--------------------------------------------------------------------------
-| FETCH ANNOUNCEMENTS (merged: school + admin)
+| FETCH ANNOUNCEMENTS (ALL KEPT VISIBLE, EXCLUDING ACADEMIC YEAR CLOSING)
 |--------------------------------------------------------------------------
 */
 $tab    = $_GET['tab'] ?? 'inbox';
@@ -207,6 +275,7 @@ if ($tab === 'sent') {
             sa.created_at
         FROM school_announcements sa
         WHERE $where_sql
+        $exclude_closing_sa
         ORDER BY sa.created_at DESC
         LIMIT 100
     ");
@@ -219,7 +288,6 @@ if ($tab === 'sent') {
     }
 
 } else {
-    /* ---------- Local school announcements ---------- */
     $where  = ["sa.school_id = ?"];
     $params = [$school_id];
     $types  = "i";
@@ -236,8 +304,6 @@ if ($tab === 'sent') {
 
     $where_sql = implode(" AND ", $where);
 
-    /* is_read is derived: an announcement is "read" only when all of its
-       recipient rows are marked read. */
     $stmt = mysqli_prepare($conn, "
         SELECT
             sa.id,
@@ -259,11 +325,17 @@ if ($tab === 'sent') {
                       AND sar.school_id = sa.school_id
                       AND sar.is_read = 0
                 ) THEN 0
-                ELSE 1
+                WHEN EXISTS (
+                    SELECT 1 FROM school_announcement_recipients sar
+                    WHERE sar.announcement_id = sa.id
+                      AND sar.school_id = sa.school_id
+                ) THEN 1
+                ELSE COALESCE(sa.is_read, 0)
             END AS is_read,
             sa.created_at
         FROM school_announcements sa
         WHERE $where_sql
+        $exclude_closing_sa
         ORDER BY sa.created_at DESC
         LIMIT 100
     ");
@@ -275,7 +347,6 @@ if ($tab === 'sent') {
         mysqli_stmt_close($stmt);
     }
 
-    /* ---------- Admin (from platform) ---------- */
     if ($filter !== 'school' && $admin_tables_exist) {
         $admin_where  = ["1=1"];
         $admin_params = [$school_id];
@@ -313,6 +384,7 @@ if ($tab === 'sent') {
                    AND aar.recipient_type  = 'school'
                    AND aar.recipient_id    = ?
             WHERE $admin_where_sql
+            $exclude_closing_aa
             ORDER BY aa.created_at DESC
             LIMIT 100
         ");
@@ -351,12 +423,39 @@ function acount($conn, $sql, $types = "", $params = []) {
     return $n;
 }
 
+$local_unread_cond = "
+    AND (
+        EXISTS (
+            SELECT 1 FROM school_announcement_recipients sar
+            WHERE sar.announcement_id = sa.id
+              AND sar.school_id = sa.school_id
+              AND sar.is_read = 0
+        )
+        OR (
+            NOT EXISTS (
+                SELECT 1 FROM school_announcement_recipients sar
+                WHERE sar.announcement_id = sa.id
+                  AND sar.school_id = sa.school_id
+            )
+            AND COALESCE(sa.is_read, 0) = 0
+        )
+    )
+";
+
 $total_local_system = acount($conn,
-    "SELECT COUNT(*) AS total FROM school_announcements WHERE school_id = ? AND sender_type = 'system'",
+    "SELECT COUNT(*) AS total FROM school_announcements sa WHERE sa.school_id = ? AND sa.sender_type = 'system' $exclude_closing_sa",
     "i", [$school_id]);
 
 $total_school = acount($conn,
-    "SELECT COUNT(*) AS total FROM school_announcements WHERE school_id = ? AND sender_type = 'school'",
+    "SELECT COUNT(*) AS total FROM school_announcements sa WHERE sa.school_id = ? AND sa.sender_type = 'school' $exclude_closing_sa",
+    "i", [$school_id]);
+
+$total_local_system_unread = acount($conn,
+    "SELECT COUNT(*) AS total FROM school_announcements sa WHERE sa.school_id = ? AND sa.sender_type = 'system' $local_unread_cond $exclude_closing_sa",
+    "i", [$school_id]);
+
+$total_local_school_unread = acount($conn,
+    "SELECT COUNT(*) AS total FROM school_announcements sa WHERE sa.school_id = ? AND sa.sender_type = 'school' $local_unread_cond $exclude_closing_sa",
     "i", [$school_id]);
 
 $total_admin = 0;
@@ -364,37 +463,37 @@ $total_admin_unread = 0;
 if ($admin_tables_exist) {
     $total_admin = acount($conn, "
         SELECT COUNT(*) AS total
-        FROM admin_announcement_recipients
-        WHERE recipient_type = 'school' AND recipient_id = ?
+        FROM admin_announcement_recipients aar
+        INNER JOIN admin_announcements aa ON aa.id = aar.announcement_id
+        WHERE aar.recipient_type = 'school'
+          AND aar.recipient_id = ?
+          $exclude_closing_aa
     ", "i", [$school_id]);
 
     $total_admin_unread = acount($conn, "
         SELECT COUNT(*) AS total
-        FROM admin_announcement_recipients
-        WHERE recipient_type = 'school' AND recipient_id = ? AND is_read = 0
+        FROM admin_announcement_recipients aar
+        INNER JOIN admin_announcements aa ON aa.id = aar.announcement_id
+        WHERE aar.recipient_type = 'school'
+          AND aar.recipient_id = ?
+          AND aar.is_read = 0
+          $exclude_closing_aa
     ", "i", [$school_id]);
 }
 
-/* Local unread = number of announcements where at least one recipient row is unread */
-$total_local_unread = acount($conn, "
-    SELECT COUNT(DISTINCT sar.announcement_id) AS total
-    FROM school_announcement_recipients sar
-    INNER JOIN school_announcements sa ON sa.id = sar.announcement_id
-    WHERE sar.school_id = ? AND sar.is_read = 0
-", "i", [$school_id]);
+$total_all    = $total_local_system + $total_school + $total_admin;
+$total_system = $total_local_system + $total_admin;
 
-$total_local = $total_local_system + $total_school;
-$total_all   = $total_local + $total_admin;
-
-$total_system  = $total_local_system + $total_admin;
-$total_unread  = $total_admin_unread + $total_local_unread;
+$new_system_count = $total_local_system_unread + $total_admin_unread;
+$new_school_count = $total_local_school_unread;
+$total_unread     = $new_system_count + $new_school_count;
 
 $level_map = [
     'all'      => 'Everyone',
     'teachers' => 'Teachers',
     'parents'  => 'Parents',
     'students' => 'Students',
-    'accounts' => 'System Accounts',
+    'accounts' => 'Account Holders',
     'schools'  => 'Schools',
 ];
 
@@ -547,10 +646,40 @@ function level_key_to_enum($key) {
         @media (max-width: 1200px) { .ann-layout { grid-template-columns: 1fr; } }
 
         .panel { background:var(--bg-card); border:1px solid var(--border-color); border-radius:16px; overflow:hidden; }
-        .panel-head { padding:18px 22px; border-bottom:1px solid var(--border-color); display:flex; align-items:center; gap:12px; background:linear-gradient(135deg, rgba(37,99,235,0.04), rgba(124,58,237,0.02)); }
+        .panel-head { padding:18px 22px; border-bottom:1px solid var(--border-color); display:flex; align-items:center; justify-content:space-between; gap:12px; background:linear-gradient(135deg, rgba(37,99,235,0.04), rgba(124,58,237,0.02)); }
         .panel-head h2 { font-family:'Poppins',sans-serif; font-size:16px; font-weight:700; display:flex; align-items:center; gap:10px; color:var(--text-primary); }
         .panel-head h2 i { color:var(--primary); }
         .panel-body { padding:20px 22px; }
+
+        .new-banner {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 10px 14px;
+            margin-bottom: 14px;
+            border-radius: 10px;
+            background: var(--primary-light);
+            border: 1px solid rgba(37, 99, 235, 0.25);
+            color: var(--primary-dark);
+            font-size: 13px;
+            font-weight: 600;
+        }
+        [data-theme="dark"] .new-banner {
+            background: rgba(59, 130, 246, 0.16);
+            color: #93c5fd;
+        }
+        .new-banner.show { display: flex; }
+        .new-banner button {
+            border: none;
+            background: var(--primary);
+            color: #fff;
+            padding: 6px 12px;
+            border-radius: 7px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
 
         .tabs { display:flex; gap:6px; background:var(--bg-alt); padding:5px; border-radius:10px; margin-bottom:16px; }
         .tab { flex:1; padding:9px 14px; border-radius:8px; font-size:13px; font-weight:600; text-align:center; color:var(--text-secondary); text-decoration:none; transition:var(--transition); }
@@ -561,8 +690,28 @@ function level_key_to_enum($key) {
         .filter-chip { display:inline-flex; align-items:center; gap:6px; padding:7px 13px; border-radius:8px; border:1.5px solid var(--border-color); background:var(--bg-card); color:var(--text-secondary); font-size:12.5px; font-weight:600; text-decoration:none; transition:var(--transition); }
         .filter-chip:hover { border-color:var(--primary); color:var(--primary); }
         .filter-chip.active { background:var(--primary); border-color:var(--primary); color:#fff; }
-        .filter-chip .cnt { font-size:11px; font-weight:700; padding:1px 7px; border-radius:50px; background: rgba(0,0,0,0.08); }
-        .filter-chip.active .cnt { background: rgba(255,255,255,0.25); }
+
+        .filter-chip .new-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 18px;
+            height: 18px;
+            padding: 0 5px;
+            border-radius: 999px;
+            background: #ef4444;
+            color: #ffffff;
+            font-size: 11px;
+            font-weight: 700;
+            line-height: 1;
+        }
+        .filter-chip.active .new-badge {
+            background: #ffffff;
+            color: #dc2626;
+        }
+        .filter-chip .new-badge.is-zero {
+            display: none;
+        }
 
         .search-box { position:relative; margin-bottom:16px; }
         .search-box i { position:absolute; left:14px; top:50%; transform:translateY(-50%); color:var(--text-muted); font-size:13px; pointer-events:none; }
@@ -572,11 +721,11 @@ function level_key_to_enum($key) {
         .ann-list { display:flex; flex-direction:column; gap:12px; max-height: 780px; overflow-y:auto; padding-right:6px; }
         .ann-item { background:var(--bg-card); border:1px solid var(--border-color); border-radius:12px; padding:16px 18px; transition:var(--transition); cursor:pointer; user-select:none; }
         .ann-item:hover { border-color:var(--primary); transform:translateY(-1px); box-shadow:var(--shadow-md); }
-        .ann-item.unread { border-left:4px solid var(--primary); }
+        .ann-item.unread { border-left:4px solid #ef4444; background: rgba(239,68,68,0.025); }
+        [data-theme="dark"] .ann-item.unread { background: rgba(248,113,113,0.06); }
         .ann-item.urgent { border-left:4px solid var(--danger); }
         .ann-item.high   { border-left:4px solid var(--warning); }
-        .ann-item:not(.unread) { opacity: 0.94; }
-        .ann-item:not(.unread) .ann-item-icon { filter: grayscale(0.35); opacity: 0.88; }
+        .ann-item:not(.unread) { opacity: 0.95; }
         .ann-item.sending { opacity: 0.6; pointer-events: none; }
 
         .ann-item-head { display:flex; align-items:flex-start; gap:12px; margin-bottom:10px; }
@@ -586,7 +735,8 @@ function level_key_to_enum($key) {
         .ann-item-icon.admin  { background: linear-gradient(135deg, #7c3aed, #c4b5fd); }
 
         .ann-item-body { flex:1; min-width:0; }
-        .ann-item-title { font-size:15px; font-weight:700; color:var(--text-primary); margin-bottom:4px; }
+        .ann-item-title { font-size:15px; font-weight:600; color:var(--text-primary); margin-bottom:4px; }
+        .ann-item.unread .ann-item-title { font-weight:700; }
         .ann-item-meta { font-size:12px; color:var(--text-muted); display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
         .ann-item-meta .sender { font-weight:600; color:var(--text-secondary); }
 
@@ -678,6 +828,7 @@ function level_key_to_enum($key) {
         }
         .scope-modes { display:flex; gap:6px; margin-bottom: 12px; background: var(--bg-card); padding: 4px; border-radius: 8px; border: 1px solid var(--border-color); }
         .scope-mode { flex: 1; text-align: center; padding: 8px 10px; font-size: 12px; font-weight: 700; color: var(--text-secondary); border-radius: 6px; cursor: pointer; transition: var(--transition); }
+        .scope-mode.hidden-mode { display: none; }
         .scope-mode:hover { color: var(--text-primary); }
         .scope-mode.active { background: var(--primary); color: #fff; }
 
@@ -776,7 +927,8 @@ function level_key_to_enum($key) {
             <a href="school-announcements.php" class="nav-item active"><i class="fas fa-bullhorn nav-icon"></i> Announcements</a>
             <a href="school-events.php" class="nav-item"><i class="fas fa-calendar-alt nav-icon"></i> Events</a>
             <div class="nav-section-title">System</div>
-            <a href="school-reports.php" class="nav-item active"><i class="fas fa-chart-line nav-icon"></i> Reports</a>
+            <a href="school-reports.php" class="nav-item"><i class="fas fa-chart-line nav-icon"></i> Reports</a>
+            <a href="academic-reports.php" class="nav-item"><i class="fas fa-file-alt nav-icon"></i> Academic Reports</a>
             <a href="school-settings.php" class="nav-item"><i class="fas fa-cog nav-icon"></i> Settings</a>
         </nav>
         <div class="sidebar-profile">
@@ -861,7 +1013,7 @@ function level_key_to_enum($key) {
                     <div class="sum-icon orange"><i class="fas fa-envelope"></i></div>
                     <div class="sum-info">
                         <div class="num" id="unreadCount"><?= $total_unread; ?></div>
-                        <div class="lbl">Unread</div>
+                        <div class="lbl">New / Unread</div>
                     </div>
                 </div>
             </div>
@@ -874,6 +1026,11 @@ function level_key_to_enum($key) {
                         <h2><i class="fas fa-inbox"></i> Inbox</h2>
                     </div>
                     <div class="panel-body">
+
+                        <div class="new-banner" id="newAnnouncementsBanner">
+                            <span id="newAnnouncementsText">New announcements available.</span>
+                            <button type="button" id="refreshNewAnnouncementsBtn">Show New</button>
+                        </div>
 
                         <div class="tabs">
                             <a href="?tab=inbox&filter=<?= htmlspecialchars($filter); ?>&q=<?= urlencode($q); ?>"
@@ -890,15 +1047,15 @@ function level_key_to_enum($key) {
                             <div class="filter-row">
                                 <a href="?tab=inbox&filter=all&q=<?= urlencode($q); ?>"
                                    class="filter-chip <?= $filter === 'all' ? 'active' : ''; ?>">
-                                    All <span class="cnt"><?= $total_all; ?></span>
+                                    All <span class="new-badge<?= $total_unread <= 0 ? ' is-zero' : ''; ?>" id="badgeAll"><?= $total_unread; ?></span>
                                 </a>
                                 <a href="?tab=inbox&filter=system&q=<?= urlencode($q); ?>"
                                    class="filter-chip <?= $filter === 'system' ? 'active' : ''; ?>">
-                                    <i class="fas fa-satellite-dish"></i> From System <span class="cnt"><?= $total_system; ?></span>
+                                    <i class="fas fa-satellite-dish"></i> From System <span class="new-badge<?= $new_system_count <= 0 ? ' is-zero' : ''; ?>" id="badgeSystem"><?= $new_system_count; ?></span>
                                 </a>
                                 <a href="?tab=inbox&filter=school&q=<?= urlencode($q); ?>"
                                    class="filter-chip <?= $filter === 'school' ? 'active' : ''; ?>">
-                                    <i class="fas fa-school"></i> From My School <span class="cnt"><?= $total_school; ?></span>
+                                    <i class="fas fa-school"></i> From My School <span class="new-badge<?= $new_school_count <= 0 ? ' is-zero' : ''; ?>" id="badgeSchool"><?= $new_school_count; ?></span>
                                 </a>
                             </div>
                         <?php endif; ?>
@@ -935,16 +1092,18 @@ function level_key_to_enum($key) {
                                         $scope_label = 'This school';
                                     }
 
+                                    $is_unread = ($tab !== 'sent') && empty($a['is_read']);
                                     $item_class = '';
-                                    if (empty($a['is_read'])) $item_class .= ' unread';
+                                    if ($is_unread) $item_class .= ' unread';
                                     if ($priority === 'urgent') $item_class .= ' urgent';
                                     elseif ($priority === 'high') $item_class .= ' high';
                                 ?>
                                     <div class="ann-item<?= $item_class; ?>"
                                          data-ann-id="<?= (int)$a['id']; ?>"
                                          data-origin="<?= htmlspecialchars($origin); ?>"
-                                         data-read="<?= empty($a['is_read']) ? '0' : '1'; ?>"
-                                         title="Click to mark as read">
+                                         data-sender-type="<?= $is_admin || $is_system ? 'system' : 'school'; ?>"
+                                         data-read="<?= $is_unread ? '0' : '1'; ?>"
+                                         title="<?= $is_unread ? 'Click to mark as read' : 'Read'; ?>">
                                         <div class="ann-item-head">
                                             <div class="ann-item-icon <?= $is_admin ? 'admin' : ($is_system ? 'system' : 'school'); ?>">
                                                 <i class="fas <?= $is_admin ? 'fa-shield-halved' : ($is_system ? 'fa-satellite-dish' : 'fa-school'); ?>"></i>
@@ -986,8 +1145,8 @@ function level_key_to_enum($key) {
                                             <span class="pill <?= $prio_info['class']; ?>">
                                                 <?= htmlspecialchars($prio_info['label']); ?>
                                             </span>
-                                            <?php if (empty($a['is_read'])): ?>
-                                                <span class="pill blue new-pill"><i class="fas fa-circle" style="font-size:6px;"></i> New</span>
+                                            <?php if ($is_unread): ?>
+                                                <span class="pill red new-pill"><i class="fas fa-circle" style="font-size:6px;"></i> New</span>
                                             <?php endif; ?>
                                         </div>
                                     </div>
@@ -1055,7 +1214,7 @@ function level_key_to_enum($key) {
                                     <label class="audience-pill" data-aud="accounts" style="grid-column: 1 / -1;">
                                         <input type="radio" name="audience" value="accounts">
                                         <span class="ap-icon accounts"><i class="fas fa-user-shield"></i></span>
-                                        System Account Holders
+                                        Account Holders
                                     </label>
                                 </div>
 
@@ -1157,7 +1316,6 @@ function level_key_to_enum($key) {
 </div>
 
 <script>
-    /* Theme */
     (function () {
         const html = document.documentElement;
         const toggle = document.getElementById('themeToggle');
@@ -1174,7 +1332,6 @@ function level_key_to_enum($key) {
         });
     })();
 
-    /* Sidebar */
     (function () {
         const hamburger = document.getElementById('hamburger');
         const sidebar = document.getElementById('sidebar');
@@ -1187,7 +1344,6 @@ function level_key_to_enum($key) {
         overlay.addEventListener('click', closeSidebar);
     })();
 
-    /* AUDIENCE + SCOPE */
     const audienceGrid = document.getElementById('audienceGrid');
     const scopePanel   = document.getElementById('scopePanel');
     const scopeTitle   = document.getElementById('scopeTitle');
@@ -1211,7 +1367,7 @@ function level_key_to_enum($key) {
         if (aud === 'teachers') { list = teachersList; label = 'Teacher'; }
         else if (aud === 'parents') { list = parentsList; label = 'Parent'; }
         else if (aud === 'students') { list = studentsList; label = 'Student'; }
-        else if (aud === 'accounts') { list = accountsList; label = 'Account'; }
+        else if (aud === 'accounts') { list = accountsList; label = 'Account Holder'; }
 
         if (list.length === 0) {
             const opt = document.createElement('option');
@@ -1236,9 +1392,22 @@ function level_key_to_enum($key) {
         if (a === 'teachers') label = 'Which teachers?';
         else if (a === 'parents') label = 'Which parents?';
         else if (a === 'students') label = 'Which students?';
-        else if (a === 'accounts') label = 'Which account holders?';
+        else if (a === 'accounts') label = 'Account holders (All or select one)';
         else label = 'Everyone in your school';
         scopeTitle.textContent = label;
+    }
+
+    function applyScopeModesForAudience() {
+        const isAccounts = (currentAudience === 'accounts');
+        scopeModes.querySelectorAll('.scope-mode').forEach(function (el) {
+            const m = el.dataset.mode;
+            if (isAccounts) {
+                const allowed = (m === 'all' || m === 'individual');
+                el.classList.toggle('hidden-mode', !allowed);
+            } else {
+                el.classList.remove('hidden-mode');
+            }
+        });
     }
 
     function showScopeIfNeeded() {
@@ -1248,11 +1417,15 @@ function level_key_to_enum($key) {
         }
         scopePanel.classList.add('show');
         refreshScopeTitle();
+        applyScopeModesForAudience();
         setMode('all');
         buildIndividualOptions(currentAudience);
     }
 
     function setMode(mode) {
+        if (currentAudience === 'accounts' && mode !== 'all' && mode !== 'individual') {
+            mode = 'all';
+        }
         currentMode = mode;
         scopeModes.querySelectorAll('.scope-mode').forEach(function (el) {
             el.classList.toggle('active', el.dataset.mode === mode);
@@ -1337,25 +1510,53 @@ function level_key_to_enum($key) {
 
     showScopeIfNeeded();
 
-    /* ---------- CLICK ANNOUNCEMENT → MARK AS READ (server-confirms-first) ---------- */
     (function () {
-        const unreadEl = document.getElementById('unreadCount');
+        const unreadEl     = document.getElementById('unreadCount');
+        const totalAllEl   = document.getElementById('totalAllCount');
+        const badgeAllEl   = document.getElementById('badgeAll');
+        const badgeSysEl   = document.getElementById('badgeSystem');
+        const badgeSchEl   = document.getElementById('badgeSchool');
+        const bannerEl     = document.getElementById('newAnnouncementsBanner');
+        const bannerTextEl = document.getElementById('newAnnouncementsText');
+        const refreshBtn   = document.getElementById('refreshNewAnnouncementsBtn');
 
-        function decrementUnread() {
-            if (!unreadEl) return;
-            const n = parseInt(unreadEl.textContent || '0', 10);
-            unreadEl.textContent = Math.max(0, n - 1);
+        function setBadgeCount(badgeEl, nextVal) {
+            if (!badgeEl) return;
+            const clean = Math.max(0, nextVal);
+            badgeEl.textContent = String(clean);
+            badgeEl.classList.toggle('is-zero', clean === 0);
         }
 
-        document.querySelectorAll('.ann-item').forEach(function (el) {
-            el.addEventListener('click', function () {
+        function decBadge(badgeEl) {
+            if (!badgeEl) return;
+            const cur = parseInt(badgeEl.textContent || '0', 10);
+            setBadgeCount(badgeEl, cur - 1);
+        }
+
+        function decrementUnread(senderType) {
+            if (unreadEl) {
+                const n = parseInt(unreadEl.textContent || '0', 10);
+                unreadEl.textContent = String(Math.max(0, n - 1));
+            }
+            decBadge(badgeAllEl);
+            if (senderType === 'system') decBadge(badgeSysEl);
+            else decBadge(badgeSchEl);
+        }
+
+        function bindItemClick(el) {
+            if (el.dataset.clickBound === '1') return;
+            el.dataset.clickBound = '1';
+
+            el.addEventListener('click', function (e) {
+                if (e.target.closest('a, button')) return;
                 if (el.dataset.read === '1' || !el.classList.contains('unread')) return;
                 if (el.dataset.sending === '1') return;
                 el.dataset.sending = '1';
                 el.classList.add('sending');
 
-                const id     = el.dataset.annId;
-                const origin = el.dataset.origin;
+                const id         = el.dataset.annId;
+                const origin     = el.dataset.origin;
+                const senderType = el.dataset.senderType;
 
                 const body = new URLSearchParams();
                 body.append('announcement_id', id);
@@ -1375,9 +1576,10 @@ function level_key_to_enum($key) {
                     el.classList.remove('unread', 'sending');
                     el.dataset.read = '1';
                     el.dataset.sending = '0';
+                    el.title = 'Read';
                     const p = el.querySelector('.new-pill');
                     if (p) p.remove();
-                    decrementUnread();
+                    decrementUnread(senderType);
                 })
                 .catch(function (err) {
                     el.classList.remove('sending');
@@ -1385,7 +1587,44 @@ function level_key_to_enum($key) {
                     console.warn('Mark-read failed:', err.message);
                 });
             });
-        });
+        }
+
+        document.querySelectorAll('.ann-item').forEach(bindItemClick);
+
+        if (refreshBtn) {
+            refreshBtn.addEventListener('click', function () {
+                window.location.reload();
+            });
+        }
+
+        const initialTotal = totalAllEl ? parseInt(totalAllEl.textContent || '0', 10) : 0;
+        const initialUnread = unreadEl ? parseInt(unreadEl.textContent || '0', 10) : 0;
+
+        if (window.location.search.indexOf('tab=sent') === -1 && bannerEl && bannerTextEl) {
+            setInterval(function () {
+                if (document.hidden) return;
+                fetch(window.location.href, { credentials: 'same-origin', cache: 'no-store' })
+                    .then(function (r) { return r.text(); })
+                    .then(function (html) {
+                        const doc = new DOMParser().parseFromString(html, 'text/html');
+                        const nextTotal = parseInt((doc.getElementById('totalAllCount') && doc.getElementById('totalAllCount').textContent) || '0', 10);
+                        const nextUnread = parseInt((doc.getElementById('unreadCount') && doc.getElementById('unreadCount').textContent) || '0', 10);
+
+                        if (nextUnread > initialUnread || nextTotal > initialTotal) {
+                            const added = Math.max(1, nextUnread - initialUnread);
+                            bannerTextEl.textContent = added + ' new announcement' + (added === 1 ? '' : 's') + ' arrived.';
+                            bannerEl.classList.add('show');
+                            setBadgeCount(badgeAllEl, nextUnread);
+                            const nextSys = parseInt((doc.getElementById('badgeSystem') && doc.getElementById('badgeSystem').textContent) || '0', 10);
+                            const nextSch = parseInt((doc.getElementById('badgeSchool') && doc.getElementById('badgeSchool').textContent) || '0', 10);
+                            setBadgeCount(badgeSysEl, nextSys);
+                            setBadgeCount(badgeSchEl, nextSch);
+                            if (unreadEl) unreadEl.textContent = String(nextUnread);
+                        }
+                    })
+                    .catch(function () {});
+            }, 30000);
+        }
     })();
 </script>
 
