@@ -893,6 +893,8 @@ $is_active = (($student['status'] ?? 'active') === 'active');
 
         .grid { display: grid; grid-template-columns: 2.15fr 1fr; gap: 20px; align-items: start; }
         @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
+        /* allow grid columns to shrink so the report can fit */
+        .grid > div { min-width: 0; }
 
         .card { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 16px; box-shadow: var(--shadow-sm); overflow: hidden; margin-bottom: 20px; }
         .card:last-child { margin-bottom: 0; }
@@ -929,46 +931,58 @@ $is_active = (($student['status'] ?? 'active') === 'active');
         .filter-group select:focus { border-color:var(--primary); }
 
         /* Report Card Table */
-        .report-wrap { padding:16px 20px 20px; overflow-x:auto; }
-        .student-page { background:#ffffff; color:#0f172a; width:100%; min-width:820px; padding:14px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:10px; line-height:1.35; }
+        .report-wrap { padding:12px 10px 16px; overflow-x:auto; container-type:inline-size; }
+        .student-page { background:#ffffff; color:#0f172a; width:100%; min-width:0; padding:12px 8px; border:1px solid #cbd5e1; border-radius:8px; font-size:11px; line-height:1.35; }
         .rc-header { display:grid; grid-template-columns:1.2fr auto 1fr; gap:10px; align-items:center; padding-bottom:8px; border-bottom:3px solid #123a6b; }
-        .rc-gov { font-size:7.8px; line-height:1.5; font-weight:600; text-transform:uppercase; color:#475569; }
-        .rc-gov b { display:block; font-size:9px; font-weight:800; color:#123a6b; }
-        .rc-title { text-align:center; background:#123a6b; color:#fff; padding:6px 18px; border-radius:5px; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.5px; }
-        .rc-title small { display:block; font-size:7.8px; font-weight:600; opacity:.9; margin-top:2px; text-transform:none; }
-        .rc-student-chip { justify-self:end; display:flex; align-items:center; gap:10px; text-align:left; font-size:8.8px; color:#334155; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:6px 10px; }
-        .rc-student-chip b { display:block; font-size:10px; color:#0f172a; }
+        .rc-gov { font-size:clamp(8px, 1cqw, 10.5px); line-height:1.5; font-weight:600; text-transform:uppercase; color:#475569; }
+        .rc-gov b { display:block; font-size:clamp(9.5px, 1.2cqw, 12.5px); font-weight:800; color:#123a6b; }
+        .rc-title { text-align:center; background:#123a6b; color:#fff; padding:6px 16px; border-radius:5px; font-size:clamp(10px, 1.3cqw, 14px); font-weight:800; text-transform:uppercase; letter-spacing:.5px; }
+        .rc-title small { display:block; font-size:clamp(8px, .95cqw, 10.5px); font-weight:600; opacity:.9; margin-top:2px; text-transform:none; }
+        .rc-student-chip { justify-self:end; display:flex; align-items:center; gap:10px; text-align:left; font-size:clamp(8.5px, 1cqw, 11px); color:#334155; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:6px 10px; }
+        .rc-student-chip b { display:block; font-size:clamp(9.5px, 1.15cqw, 12.5px); color:#0f172a; }
         .rc-student-pic { width:36px; height:36px; border-radius:5px; object-fit:cover; border:1.5px solid #cbd5e1; flex-shrink:0; }
 
-        table.rc-table { width:100%; border-collapse:collapse; margin-top:10px; text-align:center; font-size:8.6px; }
-        table.rc-table th, table.rc-table td { border:1px solid #94a3b8; padding:4px 3px; }
-        table.rc-table thead th { background:#123a6b; color:#fff; font-size:7.8px; font-weight:700; text-transform:uppercase; }
+        table.rc-table { width:100%; table-layout:fixed; border-collapse:collapse; margin-top:10px; text-align:center; font-size:clamp(8.5px, 1.05cqw, 11.5px); }
+        table.rc-table th, table.rc-table td { border:1px solid #94a3b8; padding:5px 1px; overflow:hidden; }
+        table.rc-table thead th { background:#123a6b; color:#fff; font-size:clamp(7.5px, .9cqw, 10px); font-weight:700; text-transform:uppercase; letter-spacing:0; }
         table.rc-table thead th.max-grp { background:#0f2e5c; border-right:2px solid #475569; }
         table.rc-table thead th.term { background:#1d4ed8; }
         table.rc-table thead th.annual { background:#0f2e5c; }
-        table.rc-table thead th.subj { text-align:left; padding-left:8px; }
+        table.rc-table thead th.subj { text-align:left; padding-left:6px; width:11%; }
         table.rc-table tbody tr:nth-child(even) { background:#f8fafc; }
-        table.rc-table td.left { text-align:left; padding-left:8px; font-weight:600; white-space:nowrap; }
+        table.rc-table td.left { text-align:left; padding-left:6px; font-weight:600; white-space:normal; word-break:break-word; font-size:clamp(9px, 1.1cqw, 12px); }
         table.rc-table td.max-col { background:#f1f5f9; font-weight:700; color:#334155; }
         table.rc-table td.max-tot { background:#e2e8f0; font-weight:800; color:#0f172a; border-right:2px solid #64748b; }
         table.rc-table td.tot { font-weight:800; background:#eef2ff; color:#1e3a8a; }
         table.rc-table td.annual { font-weight:800; background:#e0e7ff; color:#1e3a8a; }
         table.rc-table td.annual-max { font-weight:700; background:#f1f5f9; color:#334155; }
         table.rc-table td.dash { color:#94a3b8; }
-        table.rc-table tr.sum td { background:#f8fafc; font-weight:800; color:#123a6b; font-size:8.8px; }
-        table.rc-table tr.sum td.left { background:#e2e8f0; color:#0f172a; text-align:left; padding-left:8px; }
+        table.rc-table tr.sum td { background:#f8fafc; font-weight:800; color:#123a6b; font-size:clamp(9px, 1.1cqw, 12px); }
+        table.rc-table tr.sum td.left { background:#e2e8f0; color:#0f172a; text-align:left; padding-left:6px; }
         table.rc-table tr.sum td.blank { background:#fff; }
         table.rc-table tr.sum td.max-tot { background:#cbd5e1; color:#0f172a; border-right:2px solid #64748b; }
 
         .rc-stats { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:8px; }
         .rc-stats.three { grid-template-columns:repeat(3,1fr); }
-        .rc-stat { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:6px 10px; border:1px solid #cbd5e1; border-radius:5px; background:#f8fafc; font-size:8.4px; }
+        .rc-stat { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:6px 10px; border:1px solid #cbd5e1; border-radius:5px; background:#f8fafc; font-size:clamp(8.5px, 1cqw, 11px); }
         .rc-stat .lbl { text-transform:uppercase; font-weight:800; color:#64748b; }
-        .rc-stat .val { font-weight:800; color:#123a6b; font-size:9.8px; }
+        .rc-stat .val { font-weight:800; color:#123a6b; font-size:clamp(10px, 1.2cqw, 13px); }
         .rc-stat.hi { background:#dbeafe; border-color:#93c5fd; }
 
-        .rc-abbr { margin-top:8px; padding:5px 8px; border:1px solid #e2e8f0; border-radius:5px; background:#f8fafc; font-size:7.9px; color:#475569; }
+        .rc-abbr { margin-top:8px; padding:5px 8px; border:1px solid #e2e8f0; border-radius:5px; background:#f8fafc; font-size:clamp(8.5px, 1cqw, 11px); color:#475569; }
         .rc-abbr b { color:#123a6b; }
+
+        /* Small screens: keep text readable, scroll sideways with Subject column pinned */
+        @media (max-width: 900px) {
+            .student-page { min-width:900px; }
+            table.rc-table { font-size:10px; }
+            table.rc-table thead th { font-size:8.5px; }
+            table.rc-table thead th.subj,
+            table.rc-table td.left { position:sticky; left:0; z-index:2; min-width:95px; }
+            table.rc-table td.left { background:#f1f5f9; }
+            table.rc-table thead th.subj { background:#123a6b; }
+            table.rc-table td.left, table.rc-table tr.sum td { font-size:10.5px; }
+        }
 
         /* Subjects Table */
         .subj-table-wrap { padding:16px 20px 20px; overflow-x:auto; }
@@ -1015,20 +1029,15 @@ $is_active = (($student['status'] ?? 'active') === 'active');
 
         /* HORIZONTAL ANNOUNCEMENTS LIST */
         .ann-scroll-wrap {
-            display: flex;
-            overflow-x: auto;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
             gap: 12px;
             padding: 16px 20px 20px;
-            scrollbar-width: thin;
-            scrollbar-color: var(--primary-light) transparent;
         }
-        .ann-scroll-wrap::-webkit-scrollbar { height: 6px; }
-        .ann-scroll-wrap::-webkit-scrollbar-thumb { background: var(--primary-light); border-radius: 10px; }
-        .ann-scroll-wrap::-webkit-scrollbar-track { background: transparent; }
 
         .ann-item {
             position: relative;
-            flex: 0 0 280px;
+            min-width: 0;
             padding: 14px 16px;
             border: 1px solid var(--border-color);
             border-radius: 12px;
@@ -1433,7 +1442,6 @@ $is_active = (($student['status'] ?? 'active') === 'active');
                     <h2><i class="fas fa-bullhorn"></i> Announcements</h2>
                     <div class="head-counts">
                         <span class="count new" id="annNew" <?= $unread_total === 0 ? 'style="display:none"' : ''; ?>><?= $unread_total; ?> new</span>
-                        <span class="count"><?= count($announcements); ?></span>
                     </div>
                 </div>
                 <?php if (!empty($announcements)): ?>

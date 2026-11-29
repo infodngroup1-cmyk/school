@@ -1075,9 +1075,10 @@ $downloadedStamp    = date('Y-m-d H:i:s');
         </div>
         <nav class="sidebar-nav">
             <div class="nav-section-title">Matron Menu</div>
-            <a href="acc-matron-dashboard.php" class="nav-item"><i class="fas fa-house-user"></i> Dashboard</a>
+            <a href="acc-matron-dashboard.php" class="nav-item active"><i class="fas fa-house-user"></i> Dashboard</a>
             <a href="acc-matron-attendance.php" class="nav-item"><i class="fas fa-user-check"></i> Attendance</a>
-            <a href="acc-matron-checkin.php" class="nav-item active"><i class="fas fa-sign-in-alt"></i> Check In</a>
+            <a href="acc-matron-checkin.php" class="nav-item"><i class="fas fa-sign-in-alt"></i> Check In</a>
+            <a href="acc-matron-dormitory.php" class="nav-item"><i class="fas fa-building"></i> Dormitory Management</a>
             <a href="acc-matron-activities.php" class="nav-item"><i class="fas fa-running"></i> School Activities</a>
             <a href="acc-matron-events.php" class="nav-item"><i class="fas fa-calendar-alt"></i> Events</a>
             <a href="acc-matron-announcements.php" class="nav-item"><i class="fas fa-bullhorn"></i> Announcements</a>

@@ -4,6 +4,16 @@ require_once '_school-auth.php';
 
 /*
 |--------------------------------------------------------------------------
+| ENSURE boarding_status COLUMN EXISTS (safe on old installs)
+|--------------------------------------------------------------------------
+*/
+$bs_chk = @mysqli_query($conn, "SHOW COLUMNS FROM `students` LIKE 'boarding_status'");
+if ($bs_chk && mysqli_num_rows($bs_chk) === 0) {
+    @mysqli_query($conn, "ALTER TABLE students ADD COLUMN `boarding_status` ENUM('day','boarding') NOT NULL DEFAULT 'day'");
+}
+
+/*
+|--------------------------------------------------------------------------
 | VALIDATE ID & FETCH STUDENT
 |--------------------------------------------------------------------------
 */
@@ -51,6 +61,7 @@ $f = [
     'academic_level' => $student['academic_level'] ?? '',
     'academic_year' => $student['academic_year'] ?? '',
     'term' => $student['term'] ?? 'term_1',
+    'boarding_status' => in_array(($student['boarding_status'] ?? 'day'), ['day','boarding'], true) ? $student['boarding_status'] : 'day',
     'sex' => $student['sex'] ?? '',
     'dob' => $student['dob'] ?? '',
     'id_number' => $student['id_number'] ?? '',
@@ -100,6 +111,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $message = "Please select a valid class."; $message_type = "error";
     } elseif (!in_array($f['sex'], ['Male','Female'])) {
         $message = "Please select a valid sex."; $message_type = "error";
+    } elseif (!in_array($f['boarding_status'], ['day','boarding'], true)) {
+        $message = "Please select whether the student is a Day School or Boarding student."; $message_type = "error";
     } else {
         
         // Check for duplicate ID/Index (excluding this student)
@@ -122,7 +135,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     first_name = ?, last_name = ?, student_code = ?, class_id = ?,
                     academic_level = ?, academic_year = ?, term = ?,
                     sex = ?, dob = ?, id_number = ?, index_number = ?,
-                    phone = ?, email = ?, preferred_contact = ?, status = ?,
+                    phone = ?, email = ?, preferred_contact = ?, status = ?, boarding_status = ?,
                     father_name = ?, father_phone = ?, father_email = ?,
                     mother_name = ?, mother_phone = ?, mother_email = ?,
                     guardian_name = ?, guardian_phone = ?, guardian_email = ?,
@@ -136,138 +149,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $f['academic_level'] = $f['academic_level'] !== '' ? $f['academic_level'] : null;
                 $f['academic_year'] = $f['academic_year'] !== '' ? $f['academic_year'] : null;
 
-                // Type string matches exactly 37 variables
-                // s=string, i=integer
-                // 1.first_name(s), 2.last_name(s), 3.student_code(s), 4.class_id(i), 
-                // 5.academic_level(s), 6.academic_year(s), 7.term(s), 8.sex(s), 9.dob(s), 
-                // 10.id_number(s), 11.index_number(s), 12.phone(s), 13.email(s), 
-                // 14.preferred_contact(s), 15.status(s), 16.father_name(s), 17.father_phone(s), 
-                // 18.father_email(s), 19.mother_name(s), 20.mother_phone(s), 21.mother_email(s), 
-                // 22.guardian_name(s), 23.guardian_phone(s), 24.guardian_email(s), 25.has_disability(i), 
-                // 26.disability_details(s), 27.country(s), 28.province(s), 29.district(s), 
-                // 30.sector(s), 31.cell(s), 32.village(s), 33.address_line(s), 
-                // 34.student_id(i), 35.school_id(i)
-                
-                // Let's re-verify the total: 35 variables.
-                // Wait, I have 33 SET fields + 2 WHERE fields = 35 variables.
-                // Let's count the SET fields:
-                // first_name, last_name, student_code, class_id, 
-                // academic_level, academic_year, term, sex, dob, id_number, index_number,
-                // phone, email, preferred_contact, status, father_name, father_phone, father_email,
-                // mother_name, mother_phone, mother_email, guardian_name, guardian_phone, guardian_email,
-                // has_disability, disability_details, country, province, district, sector, cell, village, address_line
-                // Count: 4 + 7 + 4 + 3 + 3 + 2 + 8 = 31? Let me count again.
-                // 1. first_name
-                // 2. last_name
-                // 3. student_code
-                // 4. class_id
-                // 5. academic_level
-                // 6. academic_year
-                // 7. term
-                // 8. sex
-                // 9. dob
-                // 10. id_number
-                // 11. index_number
-                // 12. phone
-                // 13. email
-                // 14. preferred_contact
-                // 15. status
-                // 16. father_name
-                // 17. father_phone
-                // 18. father_email
-                // 19. mother_name
-                // 20. mother_phone
-                // 21. mother_email
-                // 22. guardian_name
-                // 23. guardian_phone
-                // 24. guardian_email
-                // 25. has_disability
-                // 26. disability_details
-                // 27. country
-                // 28. province
-                // 29. district
-                // 30. sector
-                // 31. cell
-                // 32. village
-                // 33. address_line
-                // 34. id (WHERE)
-                // 35. school_id (WHERE)
-                
-                // Total = 35 variables.
-                // Types: 33 strings + 1 integer (has_disability) + 1 integer (class_id) + 2 integers (id, school_id) = 35 types?
-                // Wait. Let's map:
-                // class_id is integer.
-                // has_disability is integer.
-                // id is integer.
-                // school_id is integer.
-                // All others are strings.
-                
-                // Let's write out the types string:
-                // 1(first_name) s
-                // 2(last_name) s
-                // 3(student_code) s
-                // 4(class_id) i
-                // 5(academic_level) s
-                // 6(academic_year) s
-                // 7(term) s
-                // 8(sex) s
-                // 9(dob) s
-                // 10(id_number) s
-                // 11(index_number) s
-                // 12(phone) s
-                // 13(email) s
-                // 14(preferred_contact) s
-                // 15(status) s
-                // 16(father_name) s
-                // 17(father_phone) s
-                // 18(father_email) s
-                // 19(mother_name) s
-                // 20(mother_phone) s
-                // 21(mother_email) s
-                // 22(guardian_name) s
-                // 23(guardian_phone) s
-                // 24(guardian_email) s
-                // 25(has_disability) i
-                // 26(disability_details) s
-                // 27(country) s
-                // 28(province) s
-                // 29(district) s
-                // 30(sector) s
-                // 31(cell) s
-                // 32(village) s
-                // 33(address_line) s
-                // 34(id) i
-                // 35(school_id) i
-                
-                // String of 35 chars:
-                // ss s i s s s s s s s s s s s s s s s s s s s s i s s s s s s s s i i
-                // sssisssssssssssssssssssssisssssssiii -> Let's group it:
-                // sssi (4) + ssssssss (12) + ssssssssss (22) + ssss (26) + i (27) + ssssssss (35) + ii (37) -> wait, 37?
-                // Let's trace:
-                // 1-3: s s s
-                // 4: i
-                // 5-24: s (20 strings)
-                // 25: i
-                // 26-33: s (8 strings)
-                // 34: i
-                // 35: i
-                // Total: 3 + 1 + 20 + 1 + 8 + 1 + 1 = 35.
-                // Types: "sssissssssssssssssssssssisssssssiii" -> Length: 3+1+20+1+8+1+1 = 35. Perfect.
-
-                $types = "sssissssssssssssssssssssisssssssiii";
-                
-                mysqli_stmt_bind_param($upd, $types,
+                // Values in the exact same order as the "?" placeholders above (36 total)
+                $vals = [
                     $f['first_name'], $f['last_name'], $f['student_code'], $f['class_id'],
                     $f['academic_level'], $f['academic_year'], $f['term'],
                     $f['sex'], $dob_val, $f['id_number'], $f['index_number'],
-                    $f['phone'], $f['email'], $f['preferred_contact'], $f['status'],
+                    $f['phone'], $f['email'], $f['preferred_contact'], $f['status'], $f['boarding_status'],
                     $f['father_name'], $f['father_phone'], $f['father_email'],
                     $f['mother_name'], $f['mother_phone'], $f['mother_email'],
                     $f['guardian_name'], $f['guardian_phone'], $f['guardian_email'],
-                    $f['has_disability'], $f['disability_details'],
+                    (int)$f['has_disability'], $f['disability_details'],
                     $f['country'], $f['province'], $f['district'], $f['sector'], $f['cell'], $f['village'], $f['address_line'],
-                    $student_id, $school_id
-                );
+                    (int)$student_id, (int)$school_id
+                ];
+
+                // Auto-build the type string: i for integers, s for everything else.
+                // This can never get out of sync with the number of values.
+                $types = '';
+                foreach ($vals as $v) {
+                    $types .= is_int($v) ? 'i' : 's';
+                }
+
+                mysqli_stmt_bind_param($upd, $types, ...$vals);
                 
                 if (mysqli_stmt_execute($upd)) {
                     mysqli_stmt_close($upd);
@@ -570,7 +473,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             </div>
                             <div class="form-group">
                                 <label>National ID <span class="opt">(Optional)</span></label>
-                                <input type="text" name="id_number" value="<?= htmlspecialchars($f['id_number']); ?>" maxlength="16">
+                                <input type="text" name="id_number" value="<?= htmlspecialchars($f['id_number']); ?>" maxlength="40">
                             </div>
                         </div>
 
@@ -647,6 +550,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                     <option value="inactive" <?= $f['status'] === 'inactive' ? 'selected' : ''; ?>>Inactive</option>
                                 </select>
                             </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Student Type <span class="required">*</span></label>
+                            <div class="radio-pills" data-group="boarding_status">
+                                <label class="radio-pill <?= $f['boarding_status'] === 'day' ? 'selected' : ''; ?>">
+                                    <input type="radio" name="boarding_status" value="day" <?= $f['boarding_status'] === 'day' ? 'checked' : ''; ?> required>
+                                    <span class="dot"></span> <i class="fas fa-sun"></i> Day School
+                                </label>
+                                <label class="radio-pill <?= $f['boarding_status'] === 'boarding' ? 'selected' : ''; ?>">
+                                    <input type="radio" name="boarding_status" value="boarding" <?= $f['boarding_status'] === 'boarding' ? 'checked' : ''; ?> required>
+                                    <span class="dot"></span> <i class="fas fa-bed"></i> Boarding Student
+                                </label>
+                            </div>
+                            <div class="form-help">Day students go home every day; boarding students sleep at the school.</div>
                         </div>
 
                         <div class="section-title" style="margin-top:20px;"><i class="fas fa-users"></i> Parent & Guardian Info</div>

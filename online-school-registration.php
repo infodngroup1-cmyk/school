@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS students (
     last_name          VARCHAR(80)  NOT NULL,
     dob                DATE         NOT NULL,
     sex                ENUM('Male','Female') NOT NULL,
+    id_number          VARCHAR(40)  DEFAULT NULL,
     country            VARCHAR(80)  NOT NULL DEFAULT 'Rwanda',
     province           VARCHAR(80)  DEFAULT NULL,
     district           VARCHAR(80)  DEFAULT NULL,
@@ -59,6 +60,7 @@ CREATE TABLE IF NOT EXISTS students (
     previous_marks     VARCHAR(40)  DEFAULT NULL,
     level              VARCHAR(20)  NOT NULL,
     class_id           INT          NOT NULL,
+    boarding_status    ENUM('day','boarding') NOT NULL DEFAULT 'day',
     preferred_contact  ENUM('phone','email') NOT NULL DEFAULT 'phone',
     status             ENUM('inactive','active') NOT NULL DEFAULT 'inactive',
     activated_at       DATETIME     DEFAULT NULL,
@@ -81,6 +83,7 @@ if (table_exists($conn, 'students')) {
         'last_name'         => "VARCHAR(80) DEFAULT NULL",
         'dob'               => "DATE DEFAULT NULL",
         'sex'               => "ENUM('Male','Female') DEFAULT NULL",
+        'id_number'         => "VARCHAR(40) DEFAULT NULL",
         'country'           => "VARCHAR(80) DEFAULT 'Rwanda'",
         'province'          => "VARCHAR(80) DEFAULT NULL",
         'district'          => "VARCHAR(80) DEFAULT NULL",
@@ -105,6 +108,7 @@ if (table_exists($conn, 'students')) {
         'previous_marks'    => "VARCHAR(40) DEFAULT NULL",
         'level'             => "VARCHAR(20) DEFAULT NULL",
         'class_id'          => "INT DEFAULT NULL",
+        'boarding_status'   => "ENUM('day','boarding') NOT NULL DEFAULT 'day'",
         'preferred_contact' => "ENUM('phone','email') NOT NULL DEFAULT 'phone'",
         'status'            => "ENUM('inactive','active') NOT NULL DEFAULT 'inactive'",
         'activated_at'      => "DATETIME DEFAULT NULL",
@@ -251,6 +255,120 @@ function level_key_to_enum($key) {
 }
 
 /* ---------------------------------------------------------------------
+ | 3b. PHONE COUNTRY CODES (international phone support)
+ |     ISO => [country name, dial code]
+ | --------------------------------------------------------------------- */
+$dial_codes = [
+    'RW' => ['Rwanda', '250'],
+    'BI' => ['Burundi', '257'],
+    'UG' => ['Uganda', '256'],
+    'TZ' => ['Tanzania', '255'],
+    'KE' => ['Kenya', '254'],
+    'CD' => ['DR Congo', '243'],
+    'SS' => ['South Sudan', '211'],
+    'ET' => ['Ethiopia', '251'],
+    'SO' => ['Somalia', '252'],
+    'DJ' => ['Djibouti', '253'],
+    'ER' => ['Eritrea', '291'],
+    'SD' => ['Sudan', '249'],
+    'ZM' => ['Zambia', '260'],
+    'ZW' => ['Zimbabwe', '263'],
+    'MW' => ['Malawi', '265'],
+    'MZ' => ['Mozambique', '258'],
+    'AO' => ['Angola', '244'],
+    'CG' => ['Congo (Brazzaville)', '242'],
+    'CM' => ['Cameroon', '237'],
+    'GA' => ['Gabon', '241'],
+    'NG' => ['Nigeria', '234'],
+    'GH' => ['Ghana', '233'],
+    'SN' => ['Senegal', '221'],
+    'CI' => ["Côte d'Ivoire", '225'],
+    'ML' => ['Mali', '223'],
+    'BF' => ['Burkina Faso', '226'],
+    'NE' => ['Niger', '227'],
+    'TG' => ['Togo', '228'],
+    'BJ' => ['Benin', '229'],
+    'LR' => ['Liberia', '231'],
+    'SL' => ['Sierra Leone', '232'],
+    'GM' => ['Gambia', '220'],
+    'GN' => ['Guinea', '224'],
+    'MA' => ['Morocco', '212'],
+    'DZ' => ['Algeria', '213'],
+    'TN' => ['Tunisia', '216'],
+    'LY' => ['Libya', '218'],
+    'EG' => ['Egypt', '20'],
+    'ZA' => ['South Africa', '27'],
+    'NA' => ['Namibia', '264'],
+    'BW' => ['Botswana', '267'],
+    'LS' => ['Lesotho', '266'],
+    'SZ' => ['Eswatini', '268'],
+    'MG' => ['Madagascar', '261'],
+    'MU' => ['Mauritius', '230'],
+    'SC' => ['Seychelles', '248'],
+    'KM' => ['Comoros', '269'],
+    'US' => ['United States', '1'],
+    'CA' => ['Canada', '1'],
+    'GB' => ['United Kingdom', '44'],
+    'FR' => ['France', '33'],
+    'DE' => ['Germany', '49'],
+    'BE' => ['Belgium', '32'],
+    'NL' => ['Netherlands', '31'],
+    'CH' => ['Switzerland', '41'],
+    'IT' => ['Italy', '39'],
+    'ES' => ['Spain', '34'],
+    'SE' => ['Sweden', '46'],
+    'NO' => ['Norway', '47'],
+    'IN' => ['India', '91'],
+    'PK' => ['Pakistan', '92'],
+    'CN' => ['China', '86'],
+    'JP' => ['Japan', '81'],
+    'KR' => ['South Korea', '82'],
+    'AE' => ['United Arab Emirates', '971'],
+    'SA' => ['Saudi Arabia', '966'],
+    'QA' => ['Qatar', '974'],
+    'TR' => ['Türkiye', '90'],
+    'BR' => ['Brazil', '55'],
+    'AU' => ['Australia', '61'],
+];
+
+/**
+ * Turn what the user typed + chosen country into an international number.
+ * Returns [normalized_string, ok]. Empty input => ['', true].
+ */
+function normalize_phone($iso, $raw, $dial_codes) {
+    $raw = trim((string)$raw);
+    if ($raw === '') return ['', true];
+
+    if ($raw[0] === '+') {
+        $digits = preg_replace('/\D/', '', $raw);          // user typed full +number
+    } else {
+        $dial = $dial_codes[$iso][1] ?? null;
+        if ($dial === null) return [null, false];
+        $local  = ltrim(preg_replace('/\D/', '', $raw), '0'); // drop national trunk "0"
+        if ($local === '') return [null, false];
+        $digits = $dial . $local;
+    }
+
+    $len = strlen($digits);
+    if ($len < 8 || $len > 15) return [null, false];       // E.164 limits
+    return ['+' . $digits, true];
+}
+
+/** Render a country-code <select> that remembers the posted value. */
+function cc_select($name, $dial_codes) {
+    $posted   = isset($_POST[$name]);
+    $selected = strtoupper(trim((string)($_POST[$name] ?? 'RW')));
+    if (!isset($dial_codes[$selected])) $selected = 'RW';
+    $out  = '<select class="cc-select" name="' . htmlspecialchars($name) . '" aria-label="Country code"' . ($posted ? ' data-touched="1"' : '') . '>';
+    foreach ($dial_codes as $iso => $d) {
+        $sel  = ($iso === $selected) ? ' selected' : '';
+        $text = '+' . $d[1] . ' ' . $d[0];
+        $out .= '<option value="' . htmlspecialchars($iso) . '"' . $sel . ' title="' . htmlspecialchars($d[0]) . '">' . htmlspecialchars($text) . '</option>';
+    }
+    return $out . '</select>';
+}
+
+/* ---------------------------------------------------------------------
  | 4. STUDENT CODE GENERATOR
  | --------------------------------------------------------------------- */
 function generate_student_code($conn, $school_code) {
@@ -283,6 +401,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $school && $registration_open) {
         'last_name'       => trim($_POST['last_name']   ?? ''),
         'dob'             => trim($_POST['dob']         ?? ''),
         'sex'             => trim($_POST['sex']         ?? ''),
+        'id_number'       => trim($_POST['id_number']   ?? ''),
         'country'         => trim($_POST['country']     ?? ''),
         'province'        => trim($_POST['province']    ?? ''),
         'district'        => trim($_POST['district']    ?? ''),
@@ -307,6 +426,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $school && $registration_open) {
         'previous_marks'  => trim($_POST['previous_marks']  ?? ''),
         'level'           => trim($_POST['level']       ?? ''),
         'class_id'        => (int)($_POST['class_id']   ?? 0),
+        'boarding_status' => trim($_POST['boarding_status'] ?? ''),
         'preferred_contact'=> trim($_POST['preferred_contact'] ?? ''),
     ];
 
@@ -320,9 +440,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $school && $registration_open) {
         if ($f['district'] === '') $errors[] = "District is required.";
         if ($f['sector']   === '') $errors[] = "Sector is required.";
     }
-    if ($f['phone'] === '' && $f['email'] === '')             $errors[] = "Enter at least a phone number or an email.";
+
+    /* Student ID is optional (young students may not have one) */
+    if ($f['id_number'] !== '' && !preg_match('/^[A-Za-z0-9\-\/ ]{3,40}$/', $f['id_number'])) {
+        $errors[] = "Student ID number is not valid (use letters, numbers, spaces, - or /).";
+    }
+
+    /* Phones: every phone is stored in international format (+CCNUMBER).
+       Student phone is optional. At least ONE parent/guardian phone is required. */
+    $phone_labels = [
+        'phone'          => "Student phone number",
+        'father_phone'   => "Father's phone number",
+        'mother_phone'   => "Mother's phone number",
+        'guardian_phone' => "Guardian's phone number",
+    ];
+    $parent_has_phone     = false;
+    $parent_phone_invalid = false;
+    foreach ($phone_labels as $key => $label) {
+        $iso = strtoupper(trim((string)($_POST[$key . '_cc'] ?? 'RW')));
+        if (!isset($dial_codes[$iso])) $iso = 'RW';
+        list($norm, $ok) = normalize_phone($iso, $f[$key], $dial_codes);
+        if (!$ok) {
+            $errors[] = "{$label} is not valid. Choose the country code and type the number.";
+            if ($key !== 'phone') $parent_phone_invalid = true;
+            continue;
+        }
+        $f[$key] = $norm;
+        if ($key !== 'phone' && $norm !== '') $parent_has_phone = true;
+    }
+    if (!$parent_has_phone && !$parent_phone_invalid) {
+        $errors[] = "Enter at least one phone number for the father, mother or guardian.";
+    }
+
     if ($f['level'] === '')                                   $errors[] = "Please select the academic level.";
     if ($f['class_id'] <= 0)                                  $errors[] = "Please select the class.";
+    if (!in_array($f['boarding_status'], ['day','boarding'], true)) {
+        $errors[] = "Please select whether the student is a Boarding student or a Day school student.";
+    }
 
     if ($f['email'] !== '' && !filter_var($f['email'], FILTER_VALIDATE_EMAIL))                 $errors[] = "Student email is not valid.";
     if ($f['father_email'] !== '' && !filter_var($f['father_email'], FILTER_VALIDATE_EMAIL))   $errors[] = "Father email is not valid.";
@@ -331,6 +485,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $school && $registration_open) {
 
     if (!in_array($f['preferred_contact'], ['phone','email'], true)) {
         $errors[] = "Please choose whether phone or email should be the default contact.";
+    } elseif ($f['preferred_contact'] === 'email'
+              && $f['email'] === '' && $f['father_email'] === ''
+              && $f['mother_email'] === '' && $f['guardian_email'] === '') {
+        $errors[] = "You chose email as the default contact. Please enter at least one email (student, father, mother or guardian).";
     }
     if (!in_array($f['disability'], ['none','yes'], true)) $f['disability'] = 'none';
 
@@ -361,6 +519,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $school && $registration_open) {
             'last_name'         => $f['last_name'],      // s
             'dob'               => $f['dob'],            // s (date)
             'sex'               => $f['sex'],            // s
+            'id_number'         => ($f['id_number'] !== '') ? $f['id_number'] : null, // s (optional)
             'country'           => $f['country'],        // s
             'province'          => $f['province'],       // s
             'district'          => $f['district'],       // s
@@ -368,16 +527,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $school && $registration_open) {
             'cell'              => $f['cell'],           // s
             'village'           => $f['village'],        // s
             'address_line'      => $f['address_line'],   // s
-            'phone'             => $f['phone'],          // s
+            'phone'             => $f['phone'],          // s (+CCNUMBER)
             'email'             => $f['email'],          // s
             'father_name'       => $f['father_name'],    // s
-            'father_phone'      => $f['father_phone'],   // s
+            'father_phone'      => $f['father_phone'],   // s (+CCNUMBER)
             'father_email'      => $f['father_email'],   // s
             'mother_name'       => $f['mother_name'],    // s
-            'mother_phone'      => $f['mother_phone'],   // s
+            'mother_phone'      => $f['mother_phone'],   // s (+CCNUMBER)
             'mother_email'      => $f['mother_email'],   // s
             'guardian_name'     => $f['guardian_name'],  // s
-            'guardian_phone'    => $f['guardian_phone'], // s
+            'guardian_phone'    => $f['guardian_phone'], // s (+CCNUMBER)
             'guardian_email'    => $f['guardian_email'], // s
             'disability'        => $f['disability'],     // s
             'disability_note'   => $f['disability_note'],// s
@@ -385,6 +544,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $school && $registration_open) {
             'previous_marks'    => $f['previous_marks'], // s
             'level'             => $f['level'],          // s
             'class_id'          => $f['class_id'],       // i
+            'boarding_status'   => $f['boarding_status'],// s (day / boarding)
             'preferred_contact' => $f['preferred_contact'], // s
             'status'            => 'inactive',           // s
             'ip_address'        => $ip,                  // s
@@ -559,6 +719,8 @@ $level_map = ['Nursery'=>'Nursery','Primary'=>'Primary','O_Level'=>"O' Level",'A
         .section { margin-bottom: 26px; }
         .section-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: var(--text-muted); padding-bottom: 8px; border-bottom: 1px dashed var(--border-color); margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
         .section-title i { color: var(--primary); }
+        .section-note { font-size: 12.5px; color: var(--text-muted); line-height: 1.55; margin: -6px 0 16px; padding: 10px 12px; background: var(--bg-alt); border: 1px solid var(--border-color); border-radius: 10px; }
+        .section-note i { color: var(--primary); margin-right: 6px; }
 
         .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
         .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
@@ -567,6 +729,7 @@ $level_map = ['Nursery'=>'Nursery','Primary'=>'Primary','O_Level'=>"O' Level",'A
         .form-group { margin-bottom: 14px; }
         .form-group label { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 6px; color: var(--text-primary); }
         .form-group label .req { color: var(--danger); }
+        .form-group label .opt { color: var(--text-muted); font-weight: 500; }
         .form-group input[type="text"],
         .form-group input[type="email"],
         .form-group input[type="tel"],
@@ -586,6 +749,11 @@ $level_map = ['Nursery'=>'Nursery','Primary'=>'Primary','O_Level'=>"O' Level",'A
             box-shadow: 0 0 0 3px rgba(37,99,235,0.1);
         }
         .form-group .hint { font-size: 11.5px; color: var(--text-muted); margin-top: 5px; }
+
+        /* Phone with country code */
+        .phone-wrap { display: flex; gap: 8px; }
+        .form-group .phone-wrap select.cc-select { flex: 0 0 124px; width: 124px; padding: 11px 8px; text-overflow: ellipsis; }
+        .form-group .phone-wrap input { flex: 1; min-width: 0; }
 
         .pill-group { display: flex; gap: 8px; flex-wrap: wrap; }
         .pill-opt {
@@ -726,6 +894,12 @@ $level_map = ['Nursery'=>'Nursery','Primary'=>'Primary','O_Level'=>"O' Level",'A
                             <div class="il">Sex</div>
                             <div class="iv"><?= htmlspecialchars($dash['sex']); ?></div>
                         </div>
+                        <?php if (!empty($dash['id_number'])): ?>
+                        <div class="info-item">
+                            <div class="il">ID Number</div>
+                            <div class="iv"><?= htmlspecialchars($dash['id_number']); ?></div>
+                        </div>
+                        <?php endif; ?>
                         <div class="info-item">
                             <div class="il">Level</div>
                             <div class="iv"><?= htmlspecialchars($level_map[$dash['level']] ?? $dash['level']); ?></div>
@@ -733,6 +907,10 @@ $level_map = ['Nursery'=>'Nursery','Primary'=>'Primary','O_Level'=>"O' Level",'A
                         <div class="info-item">
                             <div class="il">Class</div>
                             <div class="iv"><?= htmlspecialchars($dash['class_name'] ?? '—'); ?></div>
+                        </div>
+                        <div class="info-item">
+                            <div class="il">Student Type</div>
+                            <div class="iv"><?= (($dash['boarding_status'] ?? 'day') === 'boarding') ? 'Boarding Student' : 'Day School Student'; ?></div>
                         </div>
                         <div class="info-item">
                             <div class="il">Preferred Contact</div>
@@ -826,6 +1004,14 @@ $level_map = ['Nursery'=>'Nursery','Primary'=>'Primary','O_Level'=>"O' Level",'A
                                 </div>
                             </div>
                         </div>
+
+                        <div class="form-group">
+                            <label for="id_number">Student ID Number <span class="opt">(optional)</span></label>
+                            <input type="text" id="id_number" name="id_number" maxlength="40"
+                                   placeholder="National ID / passport / birth certificate number"
+                                   value="<?= htmlspecialchars($_POST['id_number'] ?? ''); ?>">
+                            <div class="hint">Leave blank if the student does not have an ID yet.</div>
+                        </div>
                     </div>
 
                     <div class="section">
@@ -890,17 +1076,20 @@ $level_map = ['Nursery'=>'Nursery','Primary'=>'Primary','O_Level'=>"O' Level",'A
                     </div>
 
                     <div class="section">
-                        <div class="section-title"><i class="fas fa-address-book"></i> Student Contact</div>
+                        <div class="section-title"><i class="fas fa-address-book"></i> Student Contact <span style="text-transform:none;letter-spacing:0;font-weight:500;">(optional)</span></div>
                         <div class="grid-2">
                             <div class="form-group">
-                                <label for="phone">Phone Number</label>
-                                <input type="tel" id="phone" name="phone" maxlength="40"
-                                       value="<?= htmlspecialchars($_POST['phone'] ?? ''); ?>"
-                                       placeholder="+250 7XX XXX XXX">
-                                <div class="hint">At least one of phone or email is required.</div>
+                                <label for="phone">Phone Number <span class="opt">(optional)</span></label>
+                                <div class="phone-wrap">
+                                    <?= cc_select('phone_cc', $dial_codes); ?>
+                                    <input type="tel" id="phone" name="phone" maxlength="25" inputmode="tel"
+                                           value="<?= htmlspecialchars($_POST['phone'] ?? ''); ?>"
+                                           placeholder="788 123 456">
+                                </div>
+                                <div class="hint">Choose the country code, then type the number without it.</div>
                             </div>
                             <div class="form-group">
-                                <label for="email">Email Address</label>
+                                <label for="email">Email Address <span class="opt">(optional)</span></label>
                                 <input type="email" id="email" name="email" maxlength="120"
                                        value="<?= htmlspecialchars($_POST['email'] ?? ''); ?>">
                             </div>
@@ -909,6 +1098,11 @@ $level_map = ['Nursery'=>'Nursery','Primary'=>'Primary','O_Level'=>"O' Level",'A
 
                     <div class="section">
                         <div class="section-title"><i class="fas fa-people-roof"></i> Parents / Guardian</div>
+                        <div class="section-note">
+                            <i class="fas fa-circle-info"></i>
+                            You can register the father, the mother and a guardian.
+                            <strong>At least one phone number</strong> (father, mother or guardian) is required — you may enter phone numbers for all of them.
+                        </div>
 
                         <div class="grid-3">
                             <div class="form-group">
@@ -918,8 +1112,12 @@ $level_map = ['Nursery'=>'Nursery','Primary'=>'Primary','O_Level'=>"O' Level",'A
                             </div>
                             <div class="form-group">
                                 <label for="father_phone">Father's Phone</label>
-                                <input type="tel" id="father_phone" name="father_phone" maxlength="40"
-                                       value="<?= htmlspecialchars($_POST['father_phone'] ?? ''); ?>">
+                                <div class="phone-wrap">
+                                    <?= cc_select('father_phone_cc', $dial_codes); ?>
+                                    <input type="tel" id="father_phone" name="father_phone" maxlength="25" inputmode="tel"
+                                           placeholder="788 123 456"
+                                           value="<?= htmlspecialchars($_POST['father_phone'] ?? ''); ?>">
+                                </div>
                             </div>
                             <div class="form-group">
                                 <label for="father_email">Father's Email</label>
@@ -936,8 +1134,12 @@ $level_map = ['Nursery'=>'Nursery','Primary'=>'Primary','O_Level'=>"O' Level",'A
                             </div>
                             <div class="form-group">
                                 <label for="mother_phone">Mother's Phone</label>
-                                <input type="tel" id="mother_phone" name="mother_phone" maxlength="40"
-                                       value="<?= htmlspecialchars($_POST['mother_phone'] ?? ''); ?>">
+                                <div class="phone-wrap">
+                                    <?= cc_select('mother_phone_cc', $dial_codes); ?>
+                                    <input type="tel" id="mother_phone" name="mother_phone" maxlength="25" inputmode="tel"
+                                           placeholder="788 123 456"
+                                           value="<?= htmlspecialchars($_POST['mother_phone'] ?? ''); ?>">
+                                </div>
                             </div>
                             <div class="form-group">
                                 <label for="mother_email">Mother's Email</label>
@@ -954,8 +1156,12 @@ $level_map = ['Nursery'=>'Nursery','Primary'=>'Primary','O_Level'=>"O' Level",'A
                             </div>
                             <div class="form-group">
                                 <label for="guardian_phone">Guardian's Phone</label>
-                                <input type="tel" id="guardian_phone" name="guardian_phone" maxlength="40"
-                                       value="<?= htmlspecialchars($_POST['guardian_phone'] ?? ''); ?>">
+                                <div class="phone-wrap">
+                                    <?= cc_select('guardian_phone_cc', $dial_codes); ?>
+                                    <input type="tel" id="guardian_phone" name="guardian_phone" maxlength="25" inputmode="tel"
+                                           placeholder="788 123 456"
+                                           value="<?= htmlspecialchars($_POST['guardian_phone'] ?? ''); ?>">
+                                </div>
                             </div>
                             <div class="form-group">
                                 <label for="guardian_email">Guardian's Email</label>
@@ -1027,6 +1233,21 @@ $level_map = ['Nursery'=>'Nursery','Primary'=>'Primary','O_Level'=>"O' Level",'A
                                     <option value="">— Choose a level first —</option>
                                 </select>
                             </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Registering as <span class="req">*</span></label>
+                            <div class="pill-group" data-group="boarding_status">
+                                <label class="pill-opt <?= (($_POST['boarding_status'] ?? '') === 'day') ? 'selected' : ''; ?>">
+                                    <input type="radio" name="boarding_status" value="day" <?= (($_POST['boarding_status'] ?? '') === 'day') ? 'checked' : ''; ?> required>
+                                    <i class="fas fa-sun"></i> Day School
+                                </label>
+                                <label class="pill-opt <?= (($_POST['boarding_status'] ?? '') === 'boarding') ? 'selected' : ''; ?>">
+                                    <input type="radio" name="boarding_status" value="boarding" <?= (($_POST['boarding_status'] ?? '') === 'boarding') ? 'checked' : ''; ?> required>
+                                    <i class="fas fa-bed"></i> Boarding Student
+                                </label>
+                            </div>
+                            <div class="hint">Day students go home every day; boarding students sleep at the school.</div>
                         </div>
                     </div>
 
@@ -1185,6 +1406,37 @@ const RWANDA = <?= json_encode($rwanda); ?>;
     districtSelect.addEventListener('change', function () { fillSectors(provinceSelect.value, this.value); });
 
     toggleAddress();
+})();
+
+/* Phone country codes: follow the chosen country until the user picks one manually */
+(function () {
+    const countrySelect = document.getElementById('country');
+    const ccSelects = document.querySelectorAll('.cc-select');
+    if (!countrySelect || !ccSelects.length) return;
+
+    const COUNTRY_ISO = {
+        'Rwanda': 'RW', 'Burundi': 'BI', 'Uganda': 'UG',
+        'Tanzania': 'TZ', 'Kenya': 'KE', 'DR Congo': 'CD'
+    };
+
+    ccSelects.forEach(function (s) {
+        s.addEventListener('change', function () { s.dataset.touched = '1'; });
+    });
+
+    countrySelect.addEventListener('change', function () {
+        const iso = COUNTRY_ISO[this.value];
+        if (!iso) return;
+        ccSelects.forEach(function (s) {
+            if (!s.dataset.touched) s.value = iso;
+        });
+    });
+
+    /* Keep phone boxes clean: digits, spaces, + - ( ) only */
+    document.querySelectorAll('input[type="tel"]').forEach(function (inp) {
+        inp.addEventListener('input', function () {
+            this.value = this.value.replace(/[^\d+\s\-()]/g, '');
+        });
+    });
 })();
 
 /* Level → class filter */

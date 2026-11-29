@@ -833,14 +833,16 @@ $level_display = [
             <img src="<?= htmlspecialchars($schoolLogo ?: 'logo.png'); ?>" alt="<?= htmlspecialchars($schoolName); ?>">
             <div class="sidebar-brand">Educ<span>Bridge</span><small><?= htmlspecialchars($shortSchool); ?></small></div>
         </div>
-        <nav class="sidebar-nav">
+         <nav class="sidebar-nav">
+                    
             <div class="nav-section-title">Patron Menu</div>
-            <a href="acc-patron-dashboard.php" class="nav-item"><i class="fas fa-bed"></i> Dashboard</a>
+            <a href="acc-patron-dashboard.php" class="nav-item active"><i class="fas fa-bed"></i> Dashboard</a>
             <a href="acc-patron-attendance.php" class="nav-item"><i class="fas fa-user-check"></i> Attendance</a>
             <a href="acc-patron-checkin.php" class="nav-item"><i class="fas fa-sign-in-alt"></i> Check In</a>
+            <a href="acc-patron-dormitory.php" class="nav-item"><i class="fas fa-building"></i> Dormitory Management</a>
             <a href="acc-patron-activities.php" class="nav-item"><i class="fas fa-running"></i> School Activities</a>
             <a href="acc-patron-events.php" class="nav-item"><i class="fas fa-calendar-alt"></i> Events</a>
-            <a href="acc-patron-announcements.php" class="nav-item active"><i class="fas fa-bullhorn"></i> Announcements</a>
+            <a href="acc-patron-announcements.php" class="nav-item"><i class="fas fa-bullhorn"></i> Announcements</a>
         </nav>
         <div class="sidebar-profile">
             <?php if ($holderPhoto !== ''): ?>
